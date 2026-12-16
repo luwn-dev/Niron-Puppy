@@ -1,0 +1,53 @@
+name: Puppy Core
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: puppy-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-dev:
+    name: core dev build + tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Puppy Core (development profile)
+        run: sh scripts/build-core-dev.sh
+
+      - name: Run dev tests (exit42, arith, negative)
+        run: sh tests/core/run.sh
+
+      - name: Single translation unit profile
+        run: |
+          sh scripts/concat-core.sh
+          cc -std=c99 -O0 -Wall -Wextra -o build/puppy-core-single build/puppy-core-single.c
+          ./build/puppy-core-single -o build/exit42-single tests/core/exit42.c
+          set +e
+          ./build/exit42-single
+          code=$?
+          set -e
+          test "$code" -eq 42
+          echo "single-TU compiler produced a working executable"
+
+      - name: Diagnostics contract (bad input exits 2, no partial output)
+        run: |
+          set +e
+          ./build/puppy-core -o build/nopartial tests/core/negative/bad.c
+          code=$?
+          set -e
+          test "$code" -eq 2
+          test ! -e build/nopartial
+          echo "negative diagnostics contract holds"
+
+      - name: Report artefacts
+        run: |
+          ls -l build/puppy-core build/puppy-core-single build/puppy-core-single.c
+          sha256sum build/puppy-core build/puppy-core-single
