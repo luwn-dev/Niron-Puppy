@@ -67,3 +67,10 @@ void puppy_trace(const char *s) {
   sys_write(2, s, str_len(s));
   sys_write(2, "\n", 1);
 }
+
+void puppy_mark(int c) {
+  char b[2];
+  b[0] = (char)('A' + c);
+  b[1] = '\n';
+  sys_write(2, b, 2);
+}

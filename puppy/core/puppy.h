@@ -52,6 +52,7 @@ i64   str_len(const char *s);
 int   str_eq(const char *a, const char *b);
 int   str_eq_n(const char *a, const char *b, i64 n);
 void  puppy_trace(const char *s);
+void  puppy_mark(int c);
 
 /* ---- linux syscall surface (runtime/sys_linux_x86_64.c) ---- */
 i64  puppy_syscall(i64 n, i64 a, i64 b, i64 c);

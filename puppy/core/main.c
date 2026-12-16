@@ -45,10 +45,10 @@ static char *args_src(int argc, char **argv, char **out_path) {
 
 int main(int argc, char **argv) {
   char *out = "a.out";
+  puppy_mark(0);
   char *src;
   i64 fd;
   i64 n = 0;
-  puppy_trace("M:main");
   src = args_src(argc, argv, &out);
   if (!src) {
     sys_write(2, "usage: puppy-core [-o out] file.c\n", 34);
@@ -78,14 +78,15 @@ int main(int argc, char **argv) {
   }
   sys_close(fd);
   a_input[n] = 0;
-  puppy_trace("M:read-done");
+  puppy_mark(1);
   ty_init();
-  puppy_trace("M:tyinit-done");
+  puppy_mark(2);
+  puppy_mark(6);
   compile_unit(src, (const char *)a_input, n, &the_img);
-  puppy_trace("M:cu-done");
+  puppy_mark(3);
   compile_finish(&the_img);
-  puppy_trace("M:cf-done");
+  puppy_mark(4);
   elf_emit(out, &the_img);
-  puppy_trace("M:emit-done");
+  puppy_mark(5);
   return 0;
 }
