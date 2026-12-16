@@ -6,14 +6,14 @@
 #include "puppy.h"
 
 enum {
-  CAP_INPUT = 1 << 20,
-  CAP_TOK = 1 << 20,
-  CAP_SYM = 1 << 18,
-  CAP_TYPE = 1 << 18,
-  CAP_STR = 1 << 18,
-  CAP_MACRO = 1 << 16,
-  CAP_REL = 1 << 16,
-  CAP_OUT = 1 << 23
+  CAP_INPUT = 1048576,
+  CAP_TOK = 1048576,
+  CAP_SYM = 262144,
+  CAP_TYPE = 262144,
+  CAP_STR = 262144,
+  CAP_MACRO = 65536,
+  CAP_REL = 65536,
+  CAP_OUT = 8388608
 };
 
 static u8 a_input[CAP_INPUT];

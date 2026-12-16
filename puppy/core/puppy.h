@@ -1,12 +1,8 @@
 /* puppy/core/puppy.h — shared declarations for the Puppy Core compiler.
  *
  * Apache-2.0 (Niron-Puppy). Freestanding C subset compiler: no libc, no host
- * headers. The only external surface is the `puppy_syscall` builtin, lowered
- * by the code generator to the target `syscall` instruction.
- *
- * The bootstrap profile concatenates all core sources into one translation
- * unit; constants are enum values (not #define) so the compiler can parse them
- * without a preprocessor.
+ * headers. Constants are enum values (not #define) so the compiler can parse
+ * them without a preprocessor in the single-TU bootstrap profile.
  */
 
 typedef unsigned char  u8;
@@ -149,6 +145,7 @@ typedef struct {
   Buf code;
   Buf rodata;
   Buf data;
+  u64 data_size;
   u64 entry;
 } Image;
 
