@@ -154,16 +154,11 @@ static int lex_escape(void) {
 }
 
 static int is_punct(int c) {
-  switch (c) {
-  case '(': case ')': case '[': case ']': case '{': case '}':
-  case ';': case ',': case '.': case '?': case ':':
-  case '+': case '-': case '*': case '/': case '%': case '&':
-  case '|': case '^': case '~': case '!': case '=': case '<':
-  case '>':
-    return 1;
-  default:
-    return 0;
-  }
+  return c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' ||
+         c == ';' || c == ',' || c == '.' || c == '?' || c == ':' ||
+         c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '&' ||
+         c == '|' || c == '^' || c == '~' || c == '!' || c == '=' || c == '<' ||
+         c == '>';
 }
 
 int lex_next(Token *t) {
