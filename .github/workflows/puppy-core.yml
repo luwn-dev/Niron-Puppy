@@ -44,6 +44,7 @@ jobs:
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
           git add -f ci-last.log
+          if [ -f ci-diff.log ]; then git add -f ci-diff.log || true; fi
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "ci: last chain log [skip ci]"
           git push
