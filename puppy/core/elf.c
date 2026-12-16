@@ -1,7 +1,7 @@
 /* puppy/core/elf.c — ELF64 executable writer (static, fixed-base seed profile).
  *
  * Apache-2.0 (Niron-Puppy). Two PT_LOAD segments: RX (headers+code+rodata)
- * and RW (data; p_memsz p_filesz until the BSS split lands in compile.c).
+ * and RW (initialised data in p_filesz, zero-filled BSS via p_memsz = img->data_size).
  */
 #include "puppy.h"
 
@@ -84,7 +84,7 @@ void elf_emit(const char *path, Image *im) {
   p64(hdr, 136, (u64)ELF_BASE + data_off);
   p64(hdr, 144, (u64)ELF_BASE + data_off);
   p64(hdr, 152, im->data.n);
-  p64(hdr, 160, im->data.n);
+  p64(hdr, 160, im->data_size);
   p64(hdr, 168, 0x1000);
   fd = sys_open(path, 0x241, 0755);
   if (fd < 0) diag_exit(D_IO, "cannot create output file", EXIT_IO);
