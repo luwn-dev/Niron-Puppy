@@ -130,17 +130,18 @@ stage_selfhost() {
   else
     say selfhost "B != C (not yet a fixpoint)"
     ls -l build/core-b build/core-c || true
-    cmp -l build/core-b build/core-c 2>/dev/null | head -n 24 || true
+    echo "diff bytes: $(cmp -l build/core-b build/core-c 2>/dev/null | wc -l)"
+    cmp -l build/core-b build/core-c 2>/dev/null | head -n 5 || true
     first=$(cmp -l build/core-b build/core-c 2>/dev/null | head -n1 | awk '{print $1}')
     echo "first diff offset=$first"
     if [ -n "$first" ]; then
       off=$((first - 1))
-      st=$((off - 16))
+      st=$((off - 8))
       if [ "$st" -lt 0 ]; then st=0; fi
       echo "--- b bytes ---"
-      od -An -tx1 -j "$st" -N 48 build/core-b
+      od -An -tx1 -j "$st" -N 24 build/core-b
       echo "--- c bytes ---"
-      od -An -tx1 -j "$st" -N 48 build/core-c
+      od -An -tx1 -j "$st" -N 24 build/core-c
     fi
     return 1
   fi
