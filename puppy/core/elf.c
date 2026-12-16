@@ -90,7 +90,7 @@ void elf_emit(const char *path, Image *im) {
   if (fd < 0) diag_exit(D_IO, "cannot create output file", EXIT_IO);
   wr(fd, hdr, 0x100);
   wr(fd, im->code.p, im->code.n);
-  for (i = im->code.n; i < ro_off; i = i + 1) {
+  for (i = (u64)ELF_CODE_OFF + im->code.n; i < ro_off; i = i + 1) {
     u8 z = 0;
     wr(fd, &z, 1);
   }
