@@ -695,7 +695,7 @@ static Type *declarator(Type *base, char **name) {
       base = ty_arr(base, -1);
     } else {
       i64 n = array_bound();
-      if (n < 0 || n > 1000000) diag_exit(D_LIMIT, "array size out of range", EXIT_LIMIT);
+      if (n < 0 || n > 16777216) diag_exit(D_LIMIT, "array size out of range", EXIT_LIMIT);
       need("]");
       base = ty_arr(base, (int)n);
     }
