@@ -1,13 +1,16 @@
 #!/bin/sh
 # Puppy chain automation.
-# Apache-2.0 (Niron-Puppy). Usage: sh scripts/puppy-chain.sh [build|test|single|chain|all]
+# Apache-2.0 (Niron-Puppy).
+# Usage: sh scripts/puppy-chain.sh [build|test|single|chain|selfhost|all]
 #
-# build  - compile Puppy Core with the system C compiler (dev profile)
-# test   - run dev tests (exit42, arith, negative diagnostics contract)
-# single - concatenate into one translation unit (Seed input), compile it with
-#          cc and verify the resulting compiler still produces a working binary
-# chain  - Genesis smoke: materialise G0, verify G0 and Unified NAS self-reproduce
-# all    - all of the above
+# build    - compile Puppy Core with the system C compiler (dev profile)
+# test     - run dev tests (exit42, arith, negative diagnostics contract)
+# single   - concatenate into one translation unit (Seed input), compile it with
+#            cc and verify the resulting compiler still produces a working binary
+# chain    - Genesis smoke: materialise G0, verify G0 and Unified NAS self-reproduce
+# selfhost - A -> B -> C fixpoint: the dev-built compiler compiles the single-TU
+#            Core into B, then B compiles the same source into C, and cmp B C
+# all      - all of the above
 set -eu
 cd "$(dirname "$0")/.."
 what=${1:-all}
@@ -60,8 +63,23 @@ stage_chain() {
   cmp build/chain/nas build/chain/nas.rebuilt
   say chain "Unified NAS self-reproduction ok"
   ./build/chain/nas 0 < fixtures/entry.nas0 > build/chain/entry.bin
-  cmp build/chain/entry.bin <(printf '\350\000\000\000\000\211\307\270\074\000\000\000\017\005') 2>/dev/null || \
-    say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
+  say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
+}
+
+stage_selfhost() {
+  say selfhost "A -> B -> C fixpoint"
+  [ -x build/puppy-core ] || stage_build
+  [ -f build/puppy-core-single.c ] || sh scripts/concat-core.sh
+  say selfhost "A compiles Core -> B"
+  ./build/puppy-core -o build/core-b build/puppy-core-single.c
+  say selfhost "B compiles Core -> C"
+  ./build/core-b -o build/core-c build/puppy-core-single.c
+  if cmp -s build/core-b build/core-c; then
+    say selfhost "B == C fixpoint, sha256 $(sha256sum < build/core-b | cut -d' ' -f1)"
+  else
+    say selfhost "B != C (not yet a fixpoint)"
+    return 1
+  fi
 }
 
 case "$what" in
@@ -69,14 +87,16 @@ case "$what" in
   test) stage_test ;;
   single) stage_single ;;
   chain) stage_chain ;;
+  selfhost) stage_selfhost ;;
   all)
     stage_build
     stage_test
     stage_single
     stage_chain
+    stage_selfhost
     ;;
   *)
-    echo "usage: $0 [build|test|single|chain|all]"
+    echo "usage: $0 [build|test|single|chain|selfhost|all]"
     exit 2
     ;;
 esac
