@@ -91,6 +91,17 @@ stage_selfhost() {
   if [ "$rc" -ne 0 ]; then
     show_error_context build/selfhost-b.err
     say selfhost "core-b failed rc=$rc; probing with exit42"
+    echo "--- core-b diagnostics ---"
+    ls -l build/core-b build/puppy-core build/puppy-core-single.c || true
+    file build/core-b || true
+    command -v gdb || echo "no gdb"
+    set +e
+    ./build/core-b
+    echo "core-b noargs rc=$?"
+    od -An -tx1 -N 16 -j 256 build/core-b
+    readelf -l build/core-b 2>/dev/null | head -n 30
+    set -e
+    echo "--- end diagnostics ---"
     set +e
     ./build/core-b -o build/exit42-b tests/core/exit42.c
     echo "core-b exit42 rc=$?"
