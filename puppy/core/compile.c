@@ -105,7 +105,7 @@ static Type *mul_level(void);
 static Type *unary(void);
 static Type *postfix(void);
 static Type *lvalue(void);
-static Type *chain(Type *ty);
+static Type *chain(Type *ty, int is_addr);
 static Type *declspec(void);
 static Type *declarator(Type *base, char **name);
 static Type *struct_spec(int kind);
@@ -762,11 +762,11 @@ static Member *member_find(Type *ty, char *nm) {
   return 0;
 }
 
-static Type *chain(Type *ty) {
+static Type *chain(Type *ty, int is_addr) {
   for (;;) {
     if (tok_is(&t, "[")) {
       Type *bt;
-      if (ty->kind == T_PTR) load_indirect(1, 8);
+      if (ty->kind == T_PTR) { if (is_addr) load_indirect(1, 8); }
       else if (ty->kind != T_ARR) diag_exit(D_TYPE, "subscript on non-pointer", EXIT_INPUT);
       bt = ty->base;
       if (!bt) diag_exit(D_TYPE, "subscript on void pointer", EXIT_INPUT);
@@ -797,7 +797,7 @@ static Type *chain(Type *ty) {
       Member *m;
       adv();
       if (ty->kind != T_PTR) diag_exit(D_TYPE, "-> on non-pointer", EXIT_INPUT);
-      load_indirect(1, 8);
+      if (is_addr) load_indirect(1, 8);
       ty = ty->base;
       if (t.kind != L_IDENT) diag_exit(D_SYNTAX, "member name expected", EXIT_INPUT);
       mn = t.text;
@@ -832,7 +832,7 @@ static Type *lvalue(void) {
     diag_exit(D_SYNTAX, "lvalue expected", EXIT_INPUT);
     return 0;
   }
-  return chain(ty);
+  return chain(ty, 1);
 }
 
 static Type *call_expr(char *nm) {
@@ -936,14 +936,20 @@ static Type *postfix(void) {
     adv();
     if (tok_is(&t, "(")) {
       ty = call_expr(nm);
-      return chain(ty);
+      if (tok_is(&t, "[") || tok_is(&t, "->") || tok_is(&t, ".")) {
+        ty = chain(ty, 0);
+        if (ty->kind == T_ARR) return ty;
+        if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
+        load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
+      }
+      return ty;
     }
     if (enum_find(nm, &ev)) {
       mov_rax_imm((u64)ev);
       return ty_i32;
     }
     var_addr(nm, &ty);
-    ty = chain(ty);
+    ty = chain(ty, 1);
     if (ty->kind == T_ARR) return ty;
     if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
     load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
@@ -974,7 +980,13 @@ static Type *postfix(void) {
   if (eat("(")) {
     ty = expr();
     need(")");
-    return chain(ty);
+    if (tok_is(&t, "[") || tok_is(&t, "->") || tok_is(&t, ".")) {
+      ty = chain(ty, 0);
+      if (ty->kind == T_ARR) return ty;
+      if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
+      load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
+    }
+    return ty;
   }
   diag_exit(D_SYNTAX, "expression expected", EXIT_INPUT);
   return 0;
