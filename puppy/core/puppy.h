@@ -51,8 +51,9 @@ void *mem_copy(void *d, const void *s, u64 n);
 i64   str_len(const char *s);
 int   str_eq(const char *a, const char *b);
 int   str_eq_n(const char *a, const char *b, i64 n);
+void  puppy_trace(const char *s);
 
-/* ---- linux syscall surface (runtime/sys_linux_x86_64.S) ---- */
+/* ---- linux syscall surface (runtime/sys_linux_x86_64.c) ---- */
 i64  puppy_syscall(i64 n, i64 a, i64 b, i64 c);
 i64  sys_write(i64 fd, const void *buf, i64 n);
 i64  sys_read(i64 fd, void *buf, i64 n);

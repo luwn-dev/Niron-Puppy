@@ -62,3 +62,8 @@ void sys_exit(i64 code) {
   for (;;) {
   }
 }
+
+void puppy_trace(const char *s) {
+  sys_write(2, s, str_len(s));
+  sys_write(2, "\n", 1);
+}
