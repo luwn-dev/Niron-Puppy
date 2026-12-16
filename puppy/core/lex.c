@@ -195,6 +195,9 @@ int lex_next(Token *t) {
       bump();
       if (hexval(peek(0)) < 0) diag_exit(D_SYNTAX, "hex literal without digits", EXIT_INPUT);
       while (hexval(peek(0)) >= 0) v = v * 16 + (i64)hexval(bump());
+    } else if (c == '0' && peek(1) >= '0' && peek(1) <= '7') {
+      bump();
+      while (peek(0) >= '0' && peek(0) <= '7') v = v * 8 + (i64)(bump() - '0');
     } else {
       while (is_digit(peek(0))) v = v * 10 + (i64)(bump() - '0');
     }
