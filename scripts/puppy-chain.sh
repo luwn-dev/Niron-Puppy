@@ -59,14 +59,39 @@ stage_chain() {
   say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
 }
 
+# Print the failing line with a couple of neighbours so CI logs are self-describing.
+show_error_context() {
+  errfile=$1
+  cat "$errfile"
+  line=$(sed -n 's/.*puppy-core-single\.c:\([0-9][0-9]*\):.*/\1/p' "$errfile" | head -n1)
+  if [ -n "$line" ]; then
+    echo "--- puppy-core-single.c around $line ---"
+    awk -v l="$line" 'NR>=l-4 && NR<=l+2 {printf "%d: %s\n", NR, $0}' build/puppy-core-single.c
+  fi
+}
+
 stage_selfhost() {
   say selfhost "A -> B -> C fixpoint"
   [ -x build/puppy-core ] || stage_build
   [ -f build/puppy-core-single.c ] || sh scripts/concat-core.sh
   say selfhost "A compiles Core -> B"
-  ./build/puppy-core -o build/core-b build/puppy-core-single.c
+  set +e
+  ./build/puppy-core -o build/core-b build/puppy-core-single.c 2>build/selfhost-a.err
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    show_error_context build/selfhost-a.err
+    return 1
+  fi
   say selfhost "B compiles Core -> C"
-  ./build/core-b -o build/core-c build/puppy-core-single.c
+  set +e
+  ./build/core-b -o build/core-c build/puppy-core-single.c 2>build/selfhost-b.err
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    show_error_context build/selfhost-b.err
+    return 1
+  fi
   if cmp -s build/core-b build/core-c; then
     say selfhost "B == C fixpoint, sha256 $(sha256sum < build/core-b | cut -d' ' -f1)"
   else
