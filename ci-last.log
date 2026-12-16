@@ -50,6 +50,38 @@ strtest rc=0 out=[HELLO]
 [selfhost] A compiles Core -> B
 [selfhost] B compiles Core -> C
 [selfhost] B != C (not yet a fixpoint)
--rwxr-xr-x 1 runner runner 119072 Dec 16 22:56 build/core-b
---wxr----t 1 runner runner 119072 Dec 16 22:56 build/core-c
-first diff offset=
+-rwxr-xr-x 1 runner runner 119072 Dec 16 22:58 build/core-b
+-rwxr-xr-x 1 runner runner 119072 Dec 16 22:58 build/core-c
+   351 234 222
+   403 235 223
+   874 234 222
+   926 235 223
+  1188 234 222
+  1240 235 223
+  7482 237 227
+  7671 234 222
+  7964 234 222
+  8324 237 227
+  9461 235 223
+  9575 235 223
+ 10772 235 223
+ 10824 236 226
+ 10935 235 223
+ 10987 236 226
+ 11084 235 223
+ 11136 236 226
+ 11515 235 223
+ 11567 236 226
+ 11717 235 223
+ 11769 236 226
+ 11940 235 223
+ 11992 236 226
+first diff offset=351
+--- b bytes ---
+ 50 48 b8 00 00 00 00 00 00 00 00 59 48 39 c1 0f
+ 9c c0 48 0f b6 c0 48 81 f8 00 00 00 00 0f 85 43
+ 00 00 00 48 8d 85 f8 ff ff ff 48 89 c1 48 63 81
+--- c bytes ---
+ 50 48 b8 00 00 00 00 00 00 00 00 59 48 39 c1 0f
+ 92 c0 48 0f b6 c0 48 81 f8 00 00 00 00 0f 85 43
+ 00 00 00 48 8d 85 f8 ff ff ff 48 89 c1 48 63 81
