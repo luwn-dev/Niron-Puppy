@@ -38,9 +38,9 @@ stage_single() {
   say single "single-TU compiler ok"
   cat > build/strtest.c <<'EOF'
 typedef long i64;
-void sys_write(i64 fd, const void *buf, i64 n);
+i64 puppy_syscall(i64 n, i64 a, i64 b, i64 c);
 int main(void) {
-  sys_write(2, "HELLO", 5);
+  puppy_syscall(1, 2, (i64)"HELLO", 5);
   return 0;
 }
 EOF
