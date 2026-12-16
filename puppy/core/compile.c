@@ -1312,6 +1312,7 @@ static Type *conditional(void) {
     jcc_lbl(CC_E, lelse);
     a = assign();
     jmp_lbl(lend);
+    need(":");
     def_lbl(lelse);
     b = conditional();
     def_lbl(lend);
