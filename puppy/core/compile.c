@@ -1321,7 +1321,16 @@ static Type *conditional(void) {
 }
 
 static Type *assign(void) {
-  if (t.kind == L_IDENT || tok_is(&t, "*")) {
+  int probe = 0;
+  if (t.kind == L_IDENT) {
+    i64 ev0 = 0;
+    if (!str_eq(t.text, "sizeof") && !enum_find(t.text, &ev0)) {
+      if (loc_find(t.text) || sym_find(t.text)) probe = 1;
+    }
+  } else if (tok_is(&t, "*")) {
+    probe = 1;
+  }
+  if (probe) {
     LexState st;
     Type *ty;
     st.pos = t.pos;
