@@ -36,6 +36,20 @@ stage_single() {
     return 1
   fi
   say single "single-TU compiler ok"
+  cat > build/strtest.c <<'EOF'
+typedef long i64;
+void sys_write(i64 fd, const void *buf, i64 n);
+int main(void) {
+  sys_write(2, "HELLO", 5);
+  return 0;
+}
+EOF
+  ./build/puppy-core -o build/strtest build/strtest.c
+  set +e
+  ./build/strtest 2> build/strtest.err
+  rc=$?
+  set -e
+  echo "strtest rc=$rc out=[$(cat build/strtest.err)]"
 }
 
 stage_chain() {
