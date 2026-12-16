@@ -82,6 +82,7 @@ static int sp_odd;
 static int break_lbl[32];
 static int cont_lbl[32];
 static int n_loop;
+static int saw_extern;
 
 static Type *param_ty[8];
 static char *param_name[8];
@@ -103,7 +104,6 @@ static Type *add_level(void);
 static Type *mul_level(void);
 static Type *unary(void);
 static Type *postfix(void);
-static Type *primary_ident(char *nm);
 static Type *lvalue(void);
 static Type *chain(Type *ty);
 static Type *declspec(void);
@@ -299,16 +299,11 @@ static void idiv_imm(int k) {
   modrm_rr(7, RCX);
 }
 
-static void jmp_lbl(int id);
-static void jcc_lbl(int cc, int id);
-static void def_lbl(int id);
-
 static void jmp_lbl(int id) {
   u64 p;
   e8(0xE9);
   p = im->code.n;
   e32(0);
-  { Fix *f = &fixes[n_fix]; (void)f; }
   if (n_fix >= MAX_FIX) diag_exit(D_LIMIT, "too many fixups", EXIT_LIMIT);
   fixes[n_fix].kind = 1;
   fixes[n_fix].seg = 0;
@@ -512,6 +507,7 @@ static Type *usual(Type *a, Type *b) {
 static void convert(Type *to, Type *from) {
   (void)from;
   if (to->kind == T_PTR || to->kind == T_ARR || to->kind == T_VOID) return;
+  if (to->kind == T_STRUCT || to->kind == T_UNION) return;
   if (to->size == 1) {
     rex(1, 0, RAX);
     e8(0x0F);
@@ -573,6 +569,7 @@ static Type *struct_spec(int kind) {
     while (!tok_is(&t, "}")) {
       Type *base;
       if (t.kind == L_EOF) diag_exit(D_SYNTAX, "unterminated struct", EXIT_INPUT);
+      saw_extern = 0;
       base = declspec();
       for (;;) {
         char *nm = 0;
@@ -628,8 +625,13 @@ static Type *declspec(void) {
     char *s;
     if (t.kind != L_IDENT) break;
     s = t.text;
-    if (str_eq(s, "static") || str_eq(s, "extern") || str_eq(s, "const") ||
-        str_eq(s, "register") || str_eq(s, "inline")) {
+    if (str_eq(s, "static") || str_eq(s, "const") || str_eq(s, "register") ||
+        str_eq(s, "inline") || str_eq(s, "typedef")) {
+      adv();
+      continue;
+    }
+    if (str_eq(s, "extern")) {
+      saw_extern = 1;
       adv();
       continue;
     }
@@ -685,8 +687,10 @@ static Type *declarator(Type *base, char **name) {
     n_params = 0;
     if (!tok_is(&t, ")")) {
       for (;;) {
-        Type *pt = declspec();
+        Type *pt;
         char *pn = 0;
+        saw_extern = 0;
+        pt = declspec();
         while (eat("*")) pt = ty_ptr(pt);
         if (t.kind == L_IDENT) {
           pn = t.text;
@@ -816,7 +820,7 @@ static Type *call_expr(char *nm) {
   int n = 0;
   int i;
   int builtin;
-  adv(); /* '(' */
+  adv();
   if (!tok_is(&t, ")")) {
     for (;;) {
       assign();
@@ -876,7 +880,8 @@ static Type *postfix(void) {
     if (str_eq(nm, "sizeof")) {
       adv();
       need("(");
-      if (!is_type_start()) diag_exit(D_UNSUP, "sizeof(expression) is not supported yet", EXIT_UNSUP);
+      if (!is_type_start()) diag_exit(D_UNSUP, "sizeof(expression) is not supported yet", EXIT_INPUT);
+      saw_extern = 0;
       ty = declspec();
       while (eat("*")) ty = ty_ptr(ty);
       while (eat("[")) {
@@ -901,9 +906,7 @@ static Type *postfix(void) {
     var_addr(nm, &ty);
     ty = chain(ty);
     if (ty->kind == T_ARR) return ty;
-    if (ty->kind == T_STRUCT || ty->kind == T_UNION) {
-      diag_exit(D_UNSUP, "struct value used without a member", EXIT_INPUT);
-    }
+    if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
     load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
     return ty;
   }
@@ -994,6 +997,24 @@ static Type *unary(void) {
     store_indirect(ty->size);
     return ty;
   }
+  if (tok_is(&t, "(")) {
+    LexState st;
+    st.pos = t.pos;
+    st.line = t.line;
+    st.col = t.col;
+    adv();
+    saw_extern = 0;
+    if (is_type_start()) {
+      Type *ty = declspec();
+      while (eat("*")) ty = ty_ptr(ty);
+      need(")");
+      unary();
+      convert(ty, ty);
+      return ty;
+    }
+    lex_restore(&st);
+    lex_next(&t);
+  }
   return postfix();
 }
 
@@ -1059,7 +1080,6 @@ static Type *add_level(void) {
           else do_add_rcx_rax();
         }
       } else if (rt->kind == T_PTR || rt->kind == T_ARR) {
-        /* int + pointer */
         int esz = 1;
         if (rt->base) esz = rt->base->size;
         if (esz > 1) mul_imm(esz);
@@ -1275,8 +1295,20 @@ static Type *assign(void) {
     if (tok_is(&t, "=")) {
       Type *rt;
       adv();
-      if (ty->kind == T_ARR || ty->kind == T_STRUCT || ty->kind == T_UNION) {
-        diag_exit(D_UNSUP, "aggregate assignment is not supported", EXIT_INPUT);
+      if (ty->kind == T_ARR) diag_exit(D_UNSUP, "array assignment is not supported", EXIT_INPUT);
+      if (ty->kind == T_STRUCT || ty->kind == T_UNION) {
+        push_rax();
+        rt = assign();
+        (void)rt;
+        mov_rr(RSI, RAX);
+        pop_r(RDI);
+        rex(1, 0, RCX);
+        e8(0xB9);
+        e64((u64)ty->size);
+        e8(0xF3);
+        e8(0xA4);
+        mov_rr(RAX, RDI);
+        return ty;
       }
       push_rax();
       rt = assign();
@@ -1301,7 +1333,9 @@ static void epilogue(void) {
 }
 
 static void local_decl(void) {
-  Type *base = declspec();
+  Type *base;
+  saw_extern = 0;
+  base = declspec();
   for (;;) {
     char *nm = 0;
     Type *ty = declarator(base, &nm);
@@ -1318,7 +1352,7 @@ static void local_decl(void) {
       if (eat("=")) {
         Type *it;
         if (ty->kind == T_ARR || ty->kind == T_STRUCT || ty->kind == T_UNION) {
-          diag_exit(D_UNSUP, "aggregate initializer is not supported", EXIT_UNSUP);
+          diag_exit(D_UNSUP, "aggregate initializer is not supported", EXIT_INPUT);
         }
         it = expr();
         convert(ty, it);
@@ -1527,7 +1561,7 @@ static void global_init(Sym *s, Type *ty) {
     if (ty->kind == T_PTR) {
       add_fix(4, 1, s->off, 0, id);
     } else {
-      diag_exit(D_UNSUP, "array string initializer is not supported", EXIT_UNSUP);
+      diag_exit(D_UNSUP, "array string initializer is not supported", EXIT_INPUT);
     }
     return;
   }
@@ -1546,7 +1580,7 @@ static void global_init(Sym *s, Type *ty) {
     data_put(s->off, ty->size, (u64)v);
     return;
   }
-  diag_exit(D_UNSUP, "unsupported global initializer", EXIT_UNSUP);
+  diag_exit(D_UNSUP, "unsupported global initializer", EXIT_INPUT);
 }
 
 static void global_var(Type *base, char *nm, Type *ty) {
@@ -1556,11 +1590,21 @@ static void global_var(Type *base, char *nm, Type *ty) {
     if (!nm) diag_exit(D_SYNTAX, "identifier expected", EXIT_INPUT);
     s = sym_get(nm);
     s->ty = ty;
-    s->defined = 1;
-    buf_pad(&im->data, (u64)(ty->align < 1 ? 1 : ty->align));
-    s->off = im->data.n;
-    for (i = 0; i < ty->size; i = i + 1) buf_u8(&im->data, 0);
-    if (eat("=")) global_init(s, ty);
+    if (saw_extern) {
+      if (eat("=")) {
+        s->defined = 1;
+        buf_pad(&im->data, (u64)(ty->align < 1 ? 1 : ty->align));
+        s->off = im->data.n;
+        for (i = 0; i < ty->size; i = i + 1) buf_u8(&im->data, 0);
+        global_init(s, ty);
+      }
+    } else {
+      s->defined = 1;
+      buf_pad(&im->data, (u64)(ty->align < 1 ? 1 : ty->align));
+      s->off = im->data.n;
+      for (i = 0; i < ty->size; i = i + 1) buf_u8(&im->data, 0);
+      if (eat("=")) global_init(s, ty);
+    }
     if (eat(",")) {
       char *n2 = 0;
       ty = declarator(base, &n2);
@@ -1585,6 +1629,7 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
   n_loop = 0;
   sp_odd = 0;
   frame_cur = 0;
+  saw_extern = 0;
   im->code.n = 0;
   im->rodata.n = 0;
   im->data.n = 0;
@@ -1603,6 +1648,7 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
     if (t.kind == L_IDENT && str_eq(t.text, "typedef")) {
       Type *base;
       adv();
+      saw_extern = 0;
       base = declspec();
       for (;;) {
         char *nm = 0;
@@ -1615,9 +1661,12 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
       continue;
     }
     {
-      Type *base = declspec();
+      Type *base;
       char *nm = 0;
-      Type *ty = declarator(base, &nm);
+      Type *ty;
+      saw_extern = 0;
+      base = declspec();
+      ty = declarator(base, &nm);
       if (ty->kind == T_FUN) {
         Sym *s = sym_find(nm);
         if (!s) s = sym_get(nm);
@@ -1625,6 +1674,8 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
         s->ty = ty;
         if (tok_is(&t, "{")) func_def(s, ty);
         else need(";");
+      } else if (!nm) {
+        need(";");
       } else {
         global_var(base, nm, ty);
       }
@@ -1665,8 +1716,5 @@ void compile_finish(Image *img) {
       buf_patch64(&img->data, f->pos, target);
     }
   }
-  {
-    Sym *m = sym_find("main");
-    if (m && m->defined && m->is_func) img->entry = 0;
-  }
+  img->entry = 0;
 }
