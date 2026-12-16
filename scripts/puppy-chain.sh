@@ -50,6 +50,24 @@ EOF
   rc=$?
   set -e
   echo "strtest rc=$rc out=[$(cat build/strtest.err)]"
+  cat > build/strtest2.c <<'EOF'
+typedef struct S { int a; int b; } S;
+S *mk(S *p) { return p; }
+int main(void) {
+  S s;
+  S *p;
+  s.a = 7;
+  s.b = 8;
+  p = &s;
+  return mk(p)->a;
+}
+EOF
+  ./build/puppy-core -o build/strtest2 build/strtest2.c
+  set +e
+  ./build/strtest2
+  rc2=$?
+  set -e
+  echo "strtest2 rc=$rc2 (want 7)"
 }
 
 stage_chain() {
