@@ -4,15 +4,14 @@
  *   lexer -> declarations/expressions -> machine code + fixup tables.
  * No AST: every expression leaves its value in RAX; lvalues leave their
  * address in RAX; binary operators use RCX as the left operand register.
- * All tables are fixed-size and bounded (E-C-LIMIT on overflow).
  */
 #include "puppy.h"
 
 static Image *im;
 
 enum {
-  MAX_SYM = 512, MAX_LOC = 256, MAX_FIX = 4096, MAX_LBL = 4096,
-  MAX_TAG = 128, MAX_TD = 128, MAX_EN = 256
+  MAX_SYM = 1024, MAX_LOC = 512, MAX_FIX = 32768, MAX_LBL = 32768,
+  MAX_TAG = 256, MAX_TD = 256, MAX_EN = 512
 };
 
 enum { RAX = 0, RCX = 1, RDX = 2, RBX = 3, RSP = 4, RBP = 5, RSI = 6, RDI = 7 };
@@ -83,6 +82,7 @@ static int break_lbl[32];
 static int cont_lbl[32];
 static int n_loop;
 static int saw_extern;
+static u64 data_size;
 
 static Type *param_ty[8];
 static char *param_name[8];
@@ -373,11 +373,14 @@ static void mov_abs_lbl(int id) {
 }
 
 static int new_lbl(void) {
+  int id;
   if (n_lbl >= MAX_LBL) diag_exit(D_LIMIT, "too many labels", EXIT_LIMIT);
-  lbl_def[n_lbl] = 0;
-  lbl_off[n_lbl] = 0;
-  lbl_sec[n_lbl] = 0;
-  return n_lbl++;
+  id = n_lbl;
+  n_lbl = n_lbl + 1;
+  lbl_def[id] = 0;
+  lbl_off[id] = 0;
+  lbl_sec[id] = 0;
+  return id;
 }
 
 static void def_lbl(int id) {
@@ -880,22 +883,38 @@ static Type *postfix(void) {
     if (str_eq(nm, "sizeof")) {
       adv();
       need("(");
-      if (!is_type_start()) diag_exit(D_UNSUP, "sizeof(expression) is not supported yet", EXIT_INPUT);
-      saw_extern = 0;
-      ty = declspec();
-      while (eat("*")) ty = ty_ptr(ty);
-      while (eat("[")) {
-        i64 n = 0;
-        if (t.kind == L_NUM) {
-          n = t.val;
-          adv();
+      if (is_type_start()) {
+        saw_extern = 0;
+        ty = declspec();
+        while (eat("*")) ty = ty_ptr(ty);
+        while (eat("[")) {
+          i64 n = 0;
+          if (t.kind == L_NUM) {
+            n = t.val;
+            adv();
+          }
+          need("]");
+          ty = ty_arr(ty, (int)n);
         }
-        need("]");
-        ty = ty_arr(ty, (int)n);
+        need(")");
+        mov_rax_imm((u64)ty->size);
+        return ty_i64;
       }
-      need(")");
-      mov_rax_imm((u64)ty->size);
-      return ty_i64;
+      {
+        u64 save_code = im->code.n;
+        int save_fix = n_fix;
+        int save_lbl = n_lbl;
+        Type *et;
+        u64 sz;
+        et = expr();
+        sz = (u64)et->size;
+        im->code.n = save_code;
+        n_fix = save_fix;
+        n_lbl = save_lbl;
+        need(")");
+        mov_rax_imm(sz);
+        return ty_i64;
+      }
     }
     adv();
     if (tok_is(&t, "(")) return call_expr(nm);
@@ -1547,6 +1566,10 @@ static void func_def(Sym *s, Type *fty) {
   }
 }
 
+static void data_ensure(u64 upto) {
+  while (im->data.n < upto) buf_u8(&im->data, 0);
+}
+
 static void data_put(u64 off, int size, u64 v) {
   int i;
   for (i = 0; i < size && i < 8; i = i + 1) {
@@ -1555,6 +1578,7 @@ static void data_put(u64 off, int size, u64 v) {
 }
 
 static void global_init(Sym *s, Type *ty) {
+  data_ensure(s->off + (u64)ty->size);
   if (t.kind == L_STR) {
     int id = add_string(t.text, t.len);
     adv();
@@ -1586,23 +1610,17 @@ static void global_init(Sym *s, Type *ty) {
 static void global_var(Type *base, char *nm, Type *ty) {
   for (;;) {
     Sym *s;
-    int i;
+    int ext;
     if (!nm) diag_exit(D_SYNTAX, "identifier expected", EXIT_INPUT);
     s = sym_get(nm);
     s->ty = ty;
-    if (saw_extern) {
-      if (eat("=")) {
-        s->defined = 1;
-        buf_pad(&im->data, (u64)(ty->align < 1 ? 1 : ty->align));
-        s->off = im->data.n;
-        for (i = 0; i < ty->size; i = i + 1) buf_u8(&im->data, 0);
-        global_init(s, ty);
-      }
-    } else {
+    ext = saw_extern && !tok_is(&t, "=");
+    if (!ext) {
+      int al = ty->align < 1 ? 1 : ty->align;
+      data_size = (data_size + (u64)al - 1) / (u64)al * (u64)al;
+      s->off = data_size;
+      data_size = data_size + (u64)ty->size;
       s->defined = 1;
-      buf_pad(&im->data, (u64)(ty->align < 1 ? 1 : ty->align));
-      s->off = im->data.n;
-      for (i = 0; i < ty->size; i = i + 1) buf_u8(&im->data, 0);
       if (eat("=")) global_init(s, ty);
     }
     if (eat(",")) {
@@ -1630,12 +1648,24 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
   sp_odd = 0;
   frame_cur = 0;
   saw_extern = 0;
+  data_size = 0;
   im->code.n = 0;
   im->rodata.n = 0;
   im->data.n = 0;
+  im->data_size = 0;
   im->entry = 0;
   lex_begin(path, src, len);
   adv();
+  /* entry stub: main(argc = [rsp], argv = rsp + 8); exit(main()) */
+  e8(0x48);
+  e8(0x8B);
+  e8(0x3C);
+  e8(0x24);
+  e8(0x48);
+  e8(0x8D);
+  e8(0x74);
+  e8(0x24);
+  e8(0x08);
   call_sym("main");
   e8(0x89);
   e8(0xC7);
@@ -1681,6 +1711,7 @@ void compile_unit(const char *path, const char *src, i64 len, Image *img) {
       }
     }
   }
+  im->data_size = data_size;
 }
 
 void compile_finish(Image *img) {
