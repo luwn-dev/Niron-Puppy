@@ -326,7 +326,11 @@ void lex_restore(LexState *s) {
   src_col = s->col;
 }
 
+/* Compare a token against a keyword or punctuator. String, character and
+ * numeric tokens never match: their text/val must not be confused with an
+ * operator (e.g. the string literal "-" is not a minus sign). */
 int tok_is(const Token *t, const char *s) {
+  if (t->kind != L_IDENT && t->kind != L_PUNCT) return 0;
   if (!t->text) return 0;
   return str_eq(t->text, s);
 }
