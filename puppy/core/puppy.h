@@ -21,7 +21,7 @@ typedef u64            usize;
 typedef i64            isize;
 
 /* ---- process exit codes (fixed contract) ---- */
-enum { EXIT_OK = 0, EXIT_IO = 1, EXIT_INPUT = 2, EXIT_LIMIT = 3 };
+enum { EXIT_OK = 0, EXIT_IO = 1, EXIT_INPUT = 2, EXIT_UNSUP = 2, EXIT_LIMIT = 3 };
 
 /* ---- stable diagnostic codes ---- */
 enum {
