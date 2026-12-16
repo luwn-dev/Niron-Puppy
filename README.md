@@ -27,4 +27,4 @@ The chain verifies NAS self-reproduction, native module producer/layout/relocato
 
 See [chain](chain.md), [known gaps](MISSING.md), [import provenance and licenses](THIRD_PARTY.md) and [agent rules](AGENTS.md). Original upstream tests and independent assembly audits are under vendor/.
 
-Own new code: 0BSD. Imported code remains Apache-2.0 (see [licenses](THIRD_PARTY.md)).
+Licensed under the [Apache License 2.0](LICENSE), like the other Niron projects. Imported source notices and provenance are preserved (see [licenses](THIRD_PARTY.md)).

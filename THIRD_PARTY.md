@@ -1,6 +1,6 @@
 # Imported source licenses and provenance
 
-New Puppy-authored code and documentation are 0BSD. Imported Genesis, SDO and Bootstrap files remain Apache-2.0; the root 0BSD license does not relicense upstream code. Preserve source notices and upstream license files.
+Puppy-authored code and documentation are licensed under Apache-2.0, matching Genesis, SDO and Bootstrap. Imported files retain their original Apache-2.0 license, copyright and source notices. Preserve upstream license files and provenance.
 
 | Upstream | Pinned commit | Imported location |
 |---|---|---|
