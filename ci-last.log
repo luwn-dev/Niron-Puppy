@@ -50,3 +50,6 @@ strtest rc=0 out=[HELLO]
 [selfhost] A compiles Core -> B
 [selfhost] B compiles Core -> C
 [selfhost] B != C (not yet a fixpoint)
+-rwxr-xr-x 1 runner runner 119072 Dec 16 22:56 build/core-b
+--wxr----t 1 runner runner 119072 Dec 16 22:56 build/core-c
+first diff offset=
