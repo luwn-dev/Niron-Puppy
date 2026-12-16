@@ -661,6 +661,25 @@ static Type *declspec(void) {
   return sign == 2 ? ty_u32 : ty_i32;
 }
 
+/* Parse an array bound: a number literal or an enum constant. */
+static i64 array_bound(void) {
+  i64 n = 0;
+  if (t.kind == L_NUM) {
+    n = t.val;
+    adv();
+    return n;
+  }
+  if (t.kind == L_IDENT) {
+    i64 ev = 0;
+    if (enum_find(t.text, &ev)) {
+      adv();
+      return ev;
+    }
+  }
+  diag_exit(D_SYNTAX, "array size expected", EXIT_INPUT);
+  return 0;
+}
+
 static Type *declarator(Type *base, char **name) {
   *name = 0;
   while (eat("*")) base = ty_ptr(base);
@@ -675,10 +694,7 @@ static Type *declarator(Type *base, char **name) {
     if (eat("]")) {
       base = ty_arr(base, -1);
     } else {
-      i64 n = 0;
-      if (t.kind != L_NUM) diag_exit(D_SYNTAX, "array size expected", EXIT_INPUT);
-      n = t.val;
-      adv();
+      i64 n = array_bound();
       if (n < 0 || n > 1000000) diag_exit(D_LIMIT, "array size out of range", EXIT_LIMIT);
       need("]");
       base = ty_arr(base, (int)n);
@@ -889,9 +905,10 @@ static Type *postfix(void) {
         while (eat("*")) ty = ty_ptr(ty);
         while (eat("[")) {
           i64 n = 0;
-          if (t.kind == L_NUM) {
-            n = t.val;
-            adv();
+          if (tok_is(&t, "]")) {
+            n = -1;
+          } else {
+            n = array_bound();
           }
           need("]");
           ty = ty_arr(ty, (int)n);
@@ -972,7 +989,7 @@ static Type *unary(void) {
     cmp_zero();
     setcc_al(CC_E);
     movzx_rax_al();
-    return ty_i32;
+    return ty;
   }
   if (eat("~")) {
     Type *ty = unary();
