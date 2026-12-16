@@ -1,0 +1,134 @@
+/* Native PE32+ host adapter for the x86-64 NAS kernel.
+ * No CRT, external runtime or dynamic heap. GNU as is an audit tool.
+ * Fixed-base PE; separate RX code and RW import data.
+ */
+.intel_syntax noprefix
+.text
+image:
+.short 0x5a4d
+.org 0x3c
+.long 0x80
+.org 0x80
+.long 0x4550
+.short 0x8664,2
+.long 0,0,0
+.short 240,0x23
+.short 0x20b
+.byte 0,0
+.long 0x2000,0x200,0
+.long 0x1000,0x1000
+.quad 0x140000000
+.long 0x1000,0x200
+.short 6,0,0,0,6,0
+.long 0,0x4000,0x200,0
+.short 3,0x100
+.quad 0x100000,0x40000,0x10000,0x1000
+.long 0,16
+.quad 0
+.long 0x3000,40
+.zero 80
+.long 0x3000+iat-idata,56
+.zero 24
+.ascii ".text\0\0\0"
+.long code_end-code,0x1000,0x2000,0x200,0,0
+.short 0,0
+.long 0x60000020
+.ascii ".idata\0\0"
+.long idata_end-idata,0x3000,0x200,0x2200,0,0
+.short 0,0
+.long 0xc0000040
+.org 0x200
+code:
+    cld
+    and rsp,-16
+    sub rsp,48
+    mov ecx,-10
+    call [rip+getstd]
+    test rax,rax
+    jz io_error
+    cmp rax,-1
+    je io_error
+    mov [rip+stdin_handle],rax
+    mov ecx,-11
+    call [rip+getstd]
+    test rax,rax
+    jz io_error
+    cmp rax,-1
+    je io_error
+    mov [rip+stdout_handle],rax
+    call [rip+getcmd]
+    test rax,rax
+    jz invalid
+    mov rsi,rax
+    /* GetCommandLineW: consume executable token (quoted or unquoted),
+       then one mode token, optionally quoted. No extra arguments. */
+    cmp word ptr [rsi],34
+    jne win_exe_plain
+    add rsi,2
+win_exe_quote:
+    movzx eax,word ptr [rsi]
+    test eax,eax
+    jz invalid
+    add rsi,2
+    cmp eax,34
+    jne win_exe_quote
+    jmp win_require_space
+win_exe_plain:
+    movzx eax,word ptr [rsi]
+    test eax,eax
+    jz invalid
+    cmp eax,32
+    je win_skip_space
+    cmp eax,9
+    je win_skip_space
+    add rsi,2
+    jmp win_exe_plain
+win_require_space:
+    cmp word ptr [rsi],32
+    je win_skip_space
+    cmp word ptr [rsi],9
+    jne invalid
+win_skip_space:
+    movzx eax,word ptr [rsi]
+    cmp eax,32
+    je win_space_step
+    cmp eax,9
+    jne win_arg
+win_space_step:
+    add rsi,2
+    jmp win_skip_space
+win_arg:
+    xor r8d,r8d
+    cmp eax,34
+    jne win_arg_value
+    inc r8d
+    add rsi,2
+win_arg_value:
+    movzx ecx,word ptr [rsi]
+    test ecx,ecx
+    jz invalid
+    add rsi,2
+    test r8d,r8d
+    jz win_trailing
+    cmp word ptr [rsi],34
+    jne invalid
+    add rsi,2
+    cmp word ptr [rsi],0
+    je win_mode
+    cmp word ptr [rsi],32
+    je win_trailing
+    cmp word ptr [rsi],9
+    jne invalid
+win_trailing:
+    movzx eax,word ptr [rsi]
+    test eax,eax
+    jz win_mode
+    cmp eax,32
+    je win_tail_step
+    cmp eax,9
+    jne invalid
+win_tail_step:
+    add rsi,2
+    jmp win_trailing
+win_mode:
+    /* The shared kernel consumes ECX as an ASCII mode. */

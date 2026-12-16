@@ -1,0 +1,14 @@
+# Illustrative Core V0 certificate (human notation, not executable Niron syntax).
+# arena budget = 16 bytes, two non-overlapping regions.
+region 0 = [0, 8)
+region 1 = [8, 16)
+
+event 0 acquire region 0 after {}
+event 1 acquire region 1 after {}
+event 2 access  region 0 offset 0 size 8 after {0}
+event 3 access  region 1 offset 0 size 8 after {1}
+event 4 join after {2,3}
+event 5 release region 0 after {4}
+event 6 release region 1 after {4}
+# No causal edge is required between events 2 and 3.
+# Both releases depend transitively on their own access and acquire.

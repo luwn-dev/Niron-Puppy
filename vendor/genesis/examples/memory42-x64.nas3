@@ -1,0 +1,9 @@
+# Store and reload 42 in a bounded stack slot, then return.
+x64.movi:r1,0000000000000008
+x64.sub:r4,r1
+x64.movi:r0,000000000000002a
+x64.st:r0,r4,00000000
+x64.xor:r0,r0
+x64.ld:r0,r4,00000000
+x64.add:r4,r1
+ret

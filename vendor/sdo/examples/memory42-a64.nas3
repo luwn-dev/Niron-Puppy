@@ -1,0 +1,17 @@
+# Reserve 32 bytes, preserve LR, call helper, access data at base-8.
+a64.spsub:020
+a64.st:x30,sp,0018
+a64.bl:helper
+a64.ld:x30,sp,0018
+a64.spadd:020
+a64.b:done
+:helper
+a64.movi:x0,002a
+# ADD x1,sp,#16 (register-from-SP encoding not yet in NAS2).
+e1 43 00 91
+a64.st:x0,x1,fff8
+a64.xor:x0,x0,x0
+a64.ld:x0,x1,fff8
+a64.ret
+:done
+a64.ret

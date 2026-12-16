@@ -1,0 +1,178 @@
+name: Native Genesis CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  seed:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            target: aarch64-linux
+          - runner: windows-2022
+            target: x86_64-windows
+    timeout-minutes: 15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/test_seed.py ${{ matrix.target }}
+      - name: Experimental HEX+LF seed audit
+        if: matrix.target == 'x86_64-linux'
+        run: |
+          as --64 -o /tmp/g0-hex-lf.o genesis/seed/experimental/hex-lf-x86_64-linux.S
+          objcopy -O binary -j .text /tmp/g0-hex-lf.o /tmp/g0-hex-lf
+          python -c "from pathlib import Path; assert Path('/tmp/g0-hex-lf').read_bytes() == bytes.fromhex(Path('genesis/seed/experimental/hex-lf-x86_64-linux.hex').read_text())"
+          chmod +x /tmp/g0-hex-lf
+          python tests/test_seed_hex_lf.py /tmp/g0-hex-lf
+      - name: Compact G0 candidate x64
+        if: matrix.target == 'x86_64-linux'
+        run: python tests/test_seed_compact_candidate.py
+      - name: Compact G0 candidate ARM64
+        if: matrix.target == 'aarch64-linux'
+        run: python tests/test_seed_arm_candidate.py
+      - name: Native decoder regression
+        timeout-minutes: 5
+        if: matrix.target == 'x86_64-linux'
+        run: |
+          python tests/test_history.py
+          python tests/test_seed_fast.py
+          python tests/test_seed_simd.py
+      - name: Reproduce native NAS stages and compare ISA encodings
+        timeout-minutes: 8
+        if: matrix.target == 'x86_64-linux'
+        run: |
+          python tests/test_g1.py
+          python tests/test_g1b.py
+          python tests/test_g1c.py
+          python tests/test_g1d_memory.py
+          python tests/test_g1d_branches.py --output /tmp/branch-audit
+      - name: Independent source audit
+        if: matrix.target == 'x86_64-linux'
+        run: |
+          for d in seed assembler nas1 nas2 nas3; do
+            as --64 -o /tmp/a.o "genesis/$d/x86_64-linux.S"
+            objcopy -O binary -j .text /tmp/a.o /tmp/a.bin
+            python -c "from pathlib import Path; assert Path('/tmp/a.bin').read_bytes() == bytes.fromhex(Path('genesis/$d/x86_64-linux.hex').read_text())"
+          done
+      - name: Compact NAS differential regression and same-output benchmark
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 8
+        run: |
+          python tests/test_nas_optimized.py
+          python tests/benchmark_nas.py
+      - name: Unified NAS candidate audit and composition
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_unified.py
+      - name: Binary fusion candidate regression
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_fused.py
+      - name: Finite information and algebra bounds
+        if: matrix.target == 'x86_64-linux'
+        run: python tests/test_bounds.py
+      - name: NiCE compact F1 canonical regression
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_nice_compact.py
+      - name: Experimental NiCE block and prefix kernels
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_nice_codecs.py
+      - name: NiCE-Adaptive A0 exact selection and canonical audit
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_nice_adaptive.py
+      - name: NiCE-Adaptive A1 strict frame regression
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_nice_decode.py
+      - name: NiCE-Adaptive A2 fixed-block selection
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: |
+          python tests/test_nice_blocks.py
+          python tests/benchmark_nice_blocks.py
+      - name: F2 sparse canonical regression and benchmark
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_f2_sparse.py
+      - name: NiCE-Fusion L0 streaming relocation audit
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: |
+          python tests/test_fusion_link.py
+          python tests/test_fusion_module_layout.py
+          python tests/test_fusion_producer.py
+          python tests/test_fusion_producer_indexed.py
+          python tests/test_fusion_producer_sort.py
+      - name: Repository layout audit
+        if: matrix.target == 'x86_64-linux'
+        run: python tests/test_repository_layout.py
+      - name: NiCE-Fusion U0 canonical direct-group regression
+        if: matrix.target == 'x86_64-linux'
+        timeout-minutes: 5
+        run: python tests/test_fusion_direct.py
+  host-port-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_host_windows.py build /tmp/windows-host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-host-fixtures
+          path: /tmp/windows-host
+          if-no-files-found: error
+  host-port-windows:
+    needs: host-port-fixtures
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-host-fixtures
+          path: windows-host
+      - run: python tests/test_host_windows.py windows windows-host
+  typed-u1-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_typed_u1.py build /tmp/typed-u1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typed-u1
+          path: /tmp/typed-u1
+          if-no-files-found: error
+  typed-u1-windows:
+    needs: typed-u1-fixtures
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: typed-u1
+          path: typed-u1
+      - run: python tests/test_typed_u1.py windows typed-u1
+  typed-u1-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_typed_u1.py arm /tmp/typed-arm
+

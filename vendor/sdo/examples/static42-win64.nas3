@@ -1,0 +1,11 @@
+# Windows x64: r2 (RDX) holds the static writable region.
+x64.ld:r0,r2,00000000
+x64.ld:r0,r0,00000000
+x64.ld:r8,r2,00000008
+x64.add:r0,r8
+x64.ld:r9,r2,00000010
+x64.add:r0,r9
+x64.st:r0,r2,00000010
+x64.xor:r0,r0
+x64.ld:r0,r2,00000010
+ret

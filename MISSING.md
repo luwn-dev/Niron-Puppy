@@ -1,12 +1,9 @@
-# MISSING
+# Missing, partial, or unverified
 
-Отсутствующие, повреждённые или не прочитанные из-за обрыва MCP файлы.
-
-| Путь | Источник | Статус | Примечание |
-|------|----------|--------|------------|
-| core/verify_v2 | Niron-SDO | отсутствует | 404 |
-| core/verify_v3 | Niron-SDO | отсутствует | 404 |
-| NIRON_DEVELOPMENT_BASELINE.ru.md | Niron-SDO | отсутствует в корне | 404 |
-| DEVELOPMENT_ROADMAP.md | Niron-SDO | отсутствует в корне | 404 |
-| SELF_HOSTING_AUDIT.md | Niron-SDO | отсутствует в корне | 404 |
-| fusion/typed/x86_64-windows.S | Niron-Genesis | не проверено | проверить при импорте fusion |
+- Puppy Seed/Core/Extended/Bridge and C frontend/backend, hosted runtime, full ELF object linker, and GCC/TCC build sequence: not yet implemented.
+- `vendor/genesis/fusion/typed/x86_64-windows.hex` and `generate_windows.py` exist; a standalone `x86_64-windows.S` is not present in the pinned source. Host Windows has generator/templates/HEX, not a standalone `.S`.
+- The historical SDO paths `core/verify_v2` and `core/verify_v3` are absent in the pinned source. Existing `verify`, `verify_split`, `verify_packed` are imported separately without inventing those missing files.
+- Previously missing baseline, roadmap and self-hosting audit documents are available in `vendor/sdo/docs/`.
+- P0–P2, L0–L1 and native SDO core files were imported directly from Git commits rather than reconstructed from chat text; behavioral verification is separate.
+- ARM64 and Windows native Puppy bootstrap, formal C-semantics proof, complete GCC build and cross-host reproducibility remain unverified/unimplemented.
+- SDO research-only test scripts and inputs outside the selected native reference snapshot are not included. Research-only documentation links may refer to upstream.

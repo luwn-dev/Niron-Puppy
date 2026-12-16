@@ -1,0 +1,4 @@
+// Restricted native frontend seed example.
+flow main() -> u64 pure {
+    yield 19 + 23;
+}

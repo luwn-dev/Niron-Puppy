@@ -1,0 +1,104 @@
+// Proposed syntax only; not executable until implemented.
+module adaptive_sensor;
+
+atom Sample = i16;
+atom Real = f32;
+const N = 256;
+
+topos Signal[N] { value: Sample; }
+topos Filtered[N] { value: Real; }
+topos FilterState { gain: Real; peak: u32; }
+
+metric SignalLayout for Signal {
+    representation: contiguous;
+    alignment: 64;
+}
+metric FilteredLayout for Filtered {
+    representation: auto;
+    alignment: 64;
+}
+
+law ValidState(state: FilterState) {
+    finite(state.gain);
+    state.gain >= 0.0;
+    state.gain <= 1.0;
+    state.peak <= 32768;
+}
+
+flow predict(x: Real, gain: Real) -> Real differentiable {
+    yield x * gain;
+}
+flow loss(x: Real, gain: Real, target: Real) -> Real differentiable {
+    let error = predict(x, gain) - target;
+    yield error * error;
+}
+
+flow process(input: Signal, state: FilterState) -> (Filtered, FilterState)
+    requires ValidState(state)
+    ensures ValidState(result.1)
+{
+    let output = space<Filtered>;
+    let mut peak = state.peak;
+    let gain = state.gain;
+    for i in indices(input) {
+        let raw = input.value[i];
+        let x = cast<Real>(raw) / 32768.0;
+        output.value[i] = predict(x, gain);
+        peak = max(peak, cast<u32>(abs(cast<i32>(raw))));
+    }
+    let x = cast<Real>(input.value[N - 1]) / 32768.0;
+    let derivative = gradient loss(x, gain, 0.25) wrt gain;
+    state.gain = clamp(gain - 0.01 * derivative, 0.0, 1.0);
+    state.peak = peak;
+    release input;
+    yield (output, state);
+}
+
+resonance ADC {
+    transport: DMA;
+    frame: Signal;
+    capacity: 2;
+    overflow: backpressure;
+}
+resonance Output {
+    transport: DMA;
+    frame: Filtered;
+    capacity: 2;
+}
+resonance Statistics {
+    nodes: 4;
+    transport: UART;
+    state: u32;
+    merge: max;
+    capacity: 1;
+    overflow: coalesce;
+}
+
+goal SensorProcessing {
+    require memory <= 32 KiB;
+    prefer vectorization;
+    minimize energy;
+    maximize throughput;
+}
+
+flow main() -> never {
+    carry state = FilterState { gain: 0.5, peak: 0 };
+    window<N> ADC as input {
+        let (output, next_state) = process(input, state);
+        state = next_state;
+        Output.send(output);
+        Statistics.publish(copy state.peak);
+    }
+}
+
+crystal SensorFirmware {
+    entry: main;
+    target: "aarch64-linux";
+    memory: 32 KiB;
+    backend: native;
+    optimize: SensorProcessing;
+    heap: forbidden;
+    proofs: strip;
+}
+// DMA/UART require a compatible board/platform binding.
+// A desktop target requires a corresponding device adapter or simulator.

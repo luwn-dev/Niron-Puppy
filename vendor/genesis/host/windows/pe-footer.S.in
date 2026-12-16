@@ -1,0 +1,92 @@
+
+/* Internal adapter: RSI buffer, RDX length, RAX result. The NAS
+   kernel expects RSI/RDX to survive, as with Linux read/write. */
+win_read:
+    push rdx
+    push rsi
+    sub rsp,56
+    mov rcx,[rip+stdin_handle]
+    mov rdx,rsi
+    mov r8d,[rsp+64]
+    lea r9,[rsp+40]
+    mov qword ptr [rsp+32],0
+    mov dword ptr [rsp+40],0
+    call [rip+readfile]
+    test eax,eax
+    jnz win_count
+    call [rip+geterror]
+    cmp eax,109 /* ERROR_BROKEN_PIPE: normal pipe EOF */
+    je win_eof
+    cmp eax,38  /* ERROR_HANDLE_EOF */
+    je win_eof
+    jmp win_failure
+win_write:
+    push rdx
+    push rsi
+    sub rsp,56
+    mov rcx,[rip+stdout_handle]
+    mov rdx,rsi
+    mov r8d,[rsp+64]
+    lea r9,[rsp+40]
+    mov qword ptr [rsp+32],0
+    mov dword ptr [rsp+40],0
+    call [rip+writefile]
+    test eax,eax
+    jz win_failure
+win_count:
+    mov eax,[rsp+40]
+    jmp win_return
+win_eof:
+    xor eax,eax
+    jmp win_return
+win_failure:
+    mov rax,-1
+win_return:
+    add rsp,56
+    pop rsi
+    pop rdx
+    ret
+win_exit:
+    mov ecx,edi
+    and rsp,-16
+    sub rsp,32
+    call [rip+exitprocess]
+    ud2
+code_end:
+.org 0x2200
+idata:
+.long 0x3000+lookup-idata,0,0,0x3000+dll-idata,0x3000+iat-idata
+.zero 20
+lookup:
+.quad 0x3000+n_getstd-idata,0x3000+n_read-idata,0x3000+n_write-idata,0x3000+n_error-idata,0x3000+n_exit-idata,0x3000+n_cmd-idata,0
+iat:
+getstd: .quad 0x3000+n_getstd-idata
+readfile: .quad 0x3000+n_read-idata
+writefile: .quad 0x3000+n_write-idata
+geterror: .quad 0x3000+n_error-idata
+exitprocess: .quad 0x3000+n_exit-idata
+getcmd: .quad 0x3000+n_cmd-idata
+.quad 0
+stdin_handle: .quad 0
+stdout_handle: .quad 0
+dll: .asciz "KERNEL32.dll"
+.balign 2
+n_getstd: .short 0
+.asciz "GetStdHandle"
+.balign 2
+n_read: .short 0
+.asciz "ReadFile"
+.balign 2
+n_write: .short 0
+.asciz "WriteFile"
+.balign 2
+n_error: .short 0
+.asciz "GetLastError"
+.balign 2
+n_exit: .short 0
+.asciz "ExitProcess"
+.balign 2
+n_cmd: .short 0
+.asciz "GetCommandLineW"
+idata_end:
+.org 0x2400

@@ -1,0 +1,10 @@
+# Six iterations of adding 7; exercise NZCV and backward branch.
+a64.movi:x0,0000
+a64.movi:x1,0006
+a64.movi:x2,0007
+:loop
+a64.add:x0,x0,x2
+a64.subi:x1,x1,001
+a64.cmpi:x1,001
+a64.b.ge:loop
+a64.ret

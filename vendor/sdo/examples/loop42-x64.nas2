@@ -1,0 +1,11 @@
+# Six iterations of adding 7. Uses only volatile registers in both x64 ABIs.
+x64.movi:r0,0000000000000000
+x64.movi:r1,0000000000000006
+x64.movi:r2,0000000000000007
+x64.movi:r8,0000000000000001
+:loop
+x64.add:r0,r2
+x64.sub:r1,r8
+x64.cmp:r1,r8
+jge:loop
+ret

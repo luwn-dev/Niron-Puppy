@@ -1,0 +1,5 @@
+# Return 19 + 23 using the AArch64 function ABI.
+a64.movi:x0,0013
+a64.movi:x1,0017
+a64.add:x0,x0,x1
+a64.ret

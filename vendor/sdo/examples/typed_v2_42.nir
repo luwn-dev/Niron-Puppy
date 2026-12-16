@@ -1,0 +1,5 @@
+flow main() -> u64 pure {
+    let x: u64 = 20;
+    var y: u64 = 3;
+    yield x + 7 % y << 1;
+}

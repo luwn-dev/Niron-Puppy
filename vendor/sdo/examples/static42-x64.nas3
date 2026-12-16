@@ -1,0 +1,11 @@
+# SysV: r6 (RSI) holds the static writable region.
+x64.ld:r0,r6,00000000
+x64.ld:r0,r0,00000000
+x64.ld:r1,r6,00000008
+x64.add:r0,r1
+x64.ld:r2,r6,00000010
+x64.add:r0,r2
+x64.st:r0,r6,00000010
+x64.xor:r0,r0
+x64.ld:r0,r6,00000010
+ret

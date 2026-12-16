@@ -1,0 +1,5 @@
+# Return 19 + 23 using the x86-64 function ABI.
+x64.movi:r0,0000000000000013
+x64.movi:r1,0000000000000017
+x64.add:r0,r1
+ret

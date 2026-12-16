@@ -1,0 +1,29 @@
+# Indexed module bundle v1. All integers are little-endian u64.
+4e 49 52 4f 4e 4d 31 00
+# Output budget 4102, load base 0x400000, 3 modules, 1 symbol, 1 relocation.
+06 10 00 00 00 00 00 00
+00 00 40 00 00 00 00 00
+03 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+# Header module: size 120, alignment 1, no symbols or patches.
+78 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+# Entry module: size 14, alignment 1, no symbols, one patch.
+0e 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+# Callee module: size 6, alignment 4096, one symbol, no patches.
+06 00 00 00 00 00 00 00
+00 10 00 00 00 00 00 00
+01 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+# Symbol 0 is the start of the callee.
+00 00 00 00 00 00 00 00
+# Entry patch: offset 1, symbol 0, L0 kind REL32.
+01 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+01 00 00 00 00 00 00 00

@@ -1,0 +1,2 @@
+# call (REL32 at offset 1); mov edi,eax; mov eax,60; syscall.
+e8 00 00 00 00 89 c7 b8 3c 00 00 00 0f 05

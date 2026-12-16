@@ -1,0 +1,23 @@
+// Proposed Niron syntax, not yet accepted by the native compiler.
+flow A(x: u32) -> u32 pure { yield x * 2; }
+flow B(x: u32) -> u32 pure { yield x + x; }
+flow C(x: u32) -> u32 pure { yield x << 1; }
+
+flow square(x: u32) -> u32 pure { yield x * x; }
+
+flow main(x: u32) -> (u32, u32, u32) {
+    // SEC R1, if unsigned arithmetic is wrapping.
+    yield (A(x), B(x), C(x));
+}
+
+law ConditionalEqual(x: u32) {
+    requires x == 0 || x == 2;
+    ensures square(x) == A(x);
+}
+
+goal Reuse {
+    minimize energy;
+    minimize latency;
+    require memory <= 32 KiB;
+}
+// R3 guesses are compiler metadata, never trusted user assertions.

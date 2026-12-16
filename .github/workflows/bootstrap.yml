@@ -1,0 +1,36 @@
+name: Puppy native bootstrap smoke
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize seed and exercise native chain
+        run: |
+          mkdir -p build
+          python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/x86_64-linux.hex').read_text()))"
+          chmod +x build/g0
+          sh scripts/bootstrap.sh build/g0 build/stages
+          (cd build/stages && sha256sum -c SHA256SUMS)
+      - name: Genesis regression tests
+        working-directory: vendor/genesis
+        run: |
+          python3 tests/test_seed.py x86_64-linux
+          python3 tests/test_repository_layout.py
+          python3 tests/test_seed_fast.py
+          python3 tests/test_seed_simd.py
+          python3 tests/test_fusion_link.py
+          python3 tests/test_fusion_module_layout.py
+          python3 tests/test_fusion_producer.py
+          python3 tests/test_fusion_producer_indexed.py
+          python3 tests/test_fusion_producer_sort.py
+      - name: Independent SDO reference tests
+        working-directory: vendor/sdo
+        run: |
+          python3 tests/test_fused_source.py
+          python3 tests/test_core_verify.py
+          python3 tests/test_core_verify_split.py
+          python3 tests/test_core_verify_packed.py
