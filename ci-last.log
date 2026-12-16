@@ -1,0 +1,52 @@
+[build] Puppy Core dev build
+built build/puppy-core
+[test] dev tests (exit42, arith, negative)
+built build/puppy-core
+A
+B
+C
+G
+D
+E
+F
+ok   arith
+A
+B
+C
+G
+D
+E
+F
+ok   exit42
+A
+B
+C
+G
+tests/core/negative/bad.c:3:8: error: E-C-TYPE: undeclared identifier
+ok   negative/bad
+[single] single translation unit profile
+wrote build/puppy-core-single.c
+A
+B
+C
+G
+D
+E
+F
+[single] single-TU compiler ok
+A
+B
+C
+G
+D
+E
+F
+strtest rc=0 out=[HELLO]
+[chain] Genesis smoke (G0 -> Unified NAS)
+[chain] G0 self-reproduction ok
+[chain] Unified NAS self-reproduction ok
+[chain] entry fixture assembled (14 bytes)
+[selfhost] A -> B -> C fixpoint
+[selfhost] A compiles Core -> B
+[selfhost] B compiles Core -> C
+[selfhost] B != C (not yet a fixpoint)
