@@ -934,7 +934,10 @@ static Type *postfix(void) {
       }
     }
     adv();
-    if (tok_is(&t, "(")) return call_expr(nm);
+    if (tok_is(&t, "(")) {
+      ty = call_expr(nm);
+      return chain(ty);
+    }
     if (enum_find(nm, &ev)) {
       mov_rax_imm((u64)ev);
       return ty_i32;
@@ -971,7 +974,7 @@ static Type *postfix(void) {
   if (eat("(")) {
     ty = expr();
     need(")");
-    return ty;
+    return chain(ty);
   }
   diag_exit(D_SYNTAX, "expression expected", EXIT_INPUT);
   return 0;
