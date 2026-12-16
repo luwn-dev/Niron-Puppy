@@ -7,7 +7,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # v6 is SHA-256-repository aware; v4 cannot fetch 64-hex commits.
+      - uses: actions/checkout@v6
       - name: Materialize seed and exercise native chain
         run: |
           mkdir -p build
