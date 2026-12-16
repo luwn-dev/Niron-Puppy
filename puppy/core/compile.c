@@ -1765,7 +1765,7 @@ void compile_finish(Image *img) {
       else target = data_v + lbl_off[f->lbl];
     } else {
       Sym *s = sym_find(f->sym);
-      if (!s || !s->defined) diag_exit(D_RELOC, "undefined symbol", EXIT_INPUT);
+      if (!s || !s->defined) diag_exit(D_RELOC, f->sym, EXIT_INPUT);
       if (s->is_func) target = code_v + s->off;
       else target = data_v + s->off;
     }
