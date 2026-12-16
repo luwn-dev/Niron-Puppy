@@ -4,18 +4,18 @@
  */
 #include "puppy.h"
 
-#define BUF_CHUNK 4096UL
+enum { BUF_CHUNK = 4096 };
 
 static void buf_grow(Buf *b, u64 need) {
   u64 want;
   u8 *np;
   if (b->cap >= need) return;
-  want = b->cap + BUF_CHUNK;
+  want = b->cap + (u64)BUF_CHUNK;
   while (want < need) {
     if (want > 0x3FFFFFFFUL) {
       diag_exit(D_LIMIT, "buffer size overflow", EXIT_LIMIT);
     }
-    want = want + BUF_CHUNK;
+    want = want + (u64)BUF_CHUNK;
   }
   np = (u8 *)ar_alloc(AR_OUT, want);
   if (b->n != 0) mem_copy(np, b->p, b->n);

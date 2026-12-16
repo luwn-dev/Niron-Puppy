@@ -4,8 +4,9 @@
  * headers. The only external surface is the `puppy_syscall` builtin, lowered
  * by the code generator to the target `syscall` instruction.
  *
- * Single translation unit profile: this header has no include guards because
- * the bootstrap profile concatenates all core sources into one file.
+ * The bootstrap profile concatenates all core sources into one translation
+ * unit; constants are enum values (not #define) so the compiler can parse them
+ * without a preprocessor.
  */
 
 typedef unsigned char  u8;
@@ -20,25 +21,16 @@ typedef u64            usize;
 typedef i64            isize;
 
 /* ---- process exit codes (fixed contract) ---- */
-#define EXIT_OK    0
-#define EXIT_IO    1
-#define EXIT_INPUT 2
-#define EXIT_LIMIT 3
+enum { EXIT_OK = 0, EXIT_IO = 1, EXIT_INPUT = 2, EXIT_LIMIT = 3 };
 
 /* ---- stable diagnostic codes ---- */
-#define D_SYNTAX 1
-#define D_TYPE   2
-#define D_MACRO  3
-#define D_VLA    4
-#define D_UNSUP  5
-#define D_ABI    6
-#define D_RELOC  7
-#define D_LIMIT  8
-#define D_IO     9
+enum {
+  D_SYNTAX = 1, D_TYPE = 2, D_MACRO = 3, D_VLA = 4, D_UNSUP = 5,
+  D_ABI = 6, D_RELOC = 7, D_LIMIT = 8, D_IO = 9
+};
 
 /* ---- ELF layout constants (static, non-PIE seed profile) ---- */
-#define ELF_BASE     0x400000UL
-#define ELF_CODE_OFF 0x100UL
+enum { ELF_BASE = 0x400000, ELF_CODE_OFF = 0x100 };
 
 /* ---- byte buffer ---- */
 typedef struct {

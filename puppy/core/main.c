@@ -5,14 +5,16 @@
  */
 #include "puppy.h"
 
-#define CAP_INPUT (1UL << 20)
-#define CAP_TOK   (1UL << 20)
-#define CAP_SYM   (1UL << 18)
-#define CAP_TYPE  (1UL << 18)
-#define CAP_STR   (1UL << 18)
-#define CAP_MACRO (1UL << 16)
-#define CAP_REL   (1UL << 16)
-#define CAP_OUT   (1UL << 23)
+enum {
+  CAP_INPUT = 1 << 20,
+  CAP_TOK = 1 << 20,
+  CAP_SYM = 1 << 18,
+  CAP_TYPE = 1 << 18,
+  CAP_STR = 1 << 18,
+  CAP_MACRO = 1 << 16,
+  CAP_REL = 1 << 16,
+  CAP_OUT = 1 << 23
+};
 
 static u8 a_input[CAP_INPUT];
 static u8 a_tok[CAP_TOK];
