@@ -57,34 +57,5 @@ strtest2 rc=7 (want 7)
 [selfhost] A -> B -> C fixpoint
 [selfhost] A compiles Core -> B
 [selfhost] B compiles Core -> C
-[selfhost] B != C (not yet a fixpoint)
--rwxr-xr-x 1 runner runner 119072 Dec 16 23:04 build/core-b
--rwxr-xr-x 1 runner runner 119072 Dec 16 23:04 build/core-c
-diff bytes: 104
-   351 234 222
-   403 235 223
-   874 234 222
-   926 235 223
-  1188 234 222
-  1240 235 223
-  7482 237 227
-  7671 234 222
-  7964 234 222
-  8324 237 227
-  9461 235 223
-  9575 235 223
-first diff offset=351
---- b bytes ---
- 8d 85 f8 ff ff ff 48 89 c1 48 63 81 00 00 00 00
- 50 48 b8 00 00 00 00 00 00 00 00 59 48 39 c1 0f
- 9c c0 48 0f b6 c0 48 81 f8 00 00 00 00 0f 85 43
- 00 00 00 48 8d 85 f8 ff ff ff 48 89 c1 48 63 81
- 00 00 00 00 50 48 b8 08 00 00 00 00 00 00 00 59
- 48 39 c1 0f 9d c0 48 0f b6 c0 48 81 f8 00 00 00
---- c bytes ---
- 8d 85 f8 ff ff ff 48 89 c1 48 63 81 00 00 00 00
- 50 48 b8 00 00 00 00 00 00 00 00 59 48 39 c1 0f
- 92 c0 48 0f b6 c0 48 81 f8 00 00 00 00 0f 85 43
- 00 00 00 48 8d 85 f8 ff ff ff 48 89 c1 48 63 81
- 00 00 00 00 50 48 b8 08 00 00 00 00 00 00 00 59
- 48 39 c1 0f 93 c0 48 0f b6 c0 48 81 f8 00 00 00
+[selfhost] B == C fixpoint, sha256 2bef7d85220661a7dca5cf38b27404675f0efa0f80fc003559c04ecebea3b87f
+[done] all
