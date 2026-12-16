@@ -129,6 +129,19 @@ stage_selfhost() {
     say selfhost "B == C fixpoint, sha256 $(sha256sum < build/core-b | cut -d' ' -f1)"
   else
     say selfhost "B != C (not yet a fixpoint)"
+    ls -l build/core-b build/core-c || true
+    cmp -l build/core-b build/core-c 2>/dev/null | head -n 24 || true
+    first=$(cmp -l build/core-b build/core-c 2>/dev/null | head -n1 | awk '{print $1}')
+    echo "first diff offset=$first"
+    if [ -n "$first" ]; then
+      off=$((first - 1))
+      st=$((off - 16))
+      if [ "$st" -lt 0 ]; then st=0; fi
+      echo "--- b bytes ---"
+      od -An -tx1 -j "$st" -N 48 build/core-b
+      echo "--- c bytes ---"
+      od -An -tx1 -j "$st" -N 48 build/core-c
+    fi
     return 1
   fi
 }
