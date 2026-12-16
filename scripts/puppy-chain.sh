@@ -90,6 +90,14 @@ stage_selfhost() {
   set -e
   if [ "$rc" -ne 0 ]; then
     show_error_context build/selfhost-b.err
+    say selfhost "core-b failed rc=$rc; probing with exit42"
+    set +e
+    ./build/core-b -o build/exit42-b tests/core/exit42.c
+    echo "core-b exit42 rc=$?"
+    if command -v gdb >/dev/null 2>&1; then
+      gdb -batch -ex run -ex "info registers rip rsp rax rdi rsi" -ex 'x/6i $rip' --args ./build/core-b -o build/exit42-c tests/core/exit42.c 2>&1 | tail -n 45
+    fi
+    set -e
     return 1
   fi
   if cmp -s build/core-b build/core-c; then
