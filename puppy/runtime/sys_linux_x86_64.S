@@ -16,3 +16,6 @@ puppy_syscall:
     syscall
     ret
 .size puppy_syscall, .-puppy_syscall
+
+/* Mark the stack as non-executable for the linker. */
+.section .note.GNU-stack,"",@progbits

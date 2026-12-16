@@ -2,15 +2,6 @@
 # Puppy chain automation.
 # Apache-2.0 (Niron-Puppy).
 # Usage: sh scripts/puppy-chain.sh [build|test|single|chain|selfhost|all]
-#
-# build    - compile Puppy Core with the system C compiler (dev profile)
-# test     - run dev tests (exit42, arith, negative diagnostics contract)
-# single   - concatenate into one translation unit (Seed input), compile it with
-#            cc and verify the resulting compiler still produces a working binary
-# chain    - Genesis smoke: materialise G0, verify G0 and Unified NAS self-reproduce
-# selfhost - A -> B -> C fixpoint: the dev-built compiler compiles the single-TU
-#            Core into B, then B compiles the same source into C, and cmp B C
-# all      - all of the above
 set -eu
 cd "$(dirname "$0")/.."
 what=${1:-all}
@@ -32,7 +23,9 @@ stage_test() {
 stage_single() {
   say single "single translation unit profile"
   sh scripts/concat-core.sh
-  cc -std=c99 -O0 -Wall -Wextra -o build/puppy-core-single build/puppy-core-single.c
+  # puppy_syscall lives in the .S file; cc needs it to link the single TU.
+  # (Core itself lowers puppy_syscall(...) to the syscall instruction.)
+  cc -std=c99 -O0 -Wall -Wextra -o build/puppy-core-single build/puppy-core-single.c puppy/runtime/sys_linux_x86_64.S
   ./build/puppy-core-single -o build/exit42-single tests/core/exit42.c
   set +e
   ./build/exit42-single
