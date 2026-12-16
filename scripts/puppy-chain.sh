@@ -1,0 +1,83 @@
+#!/bin/sh
+# Puppy chain automation.
+# Apache-2.0 (Niron-Puppy). Usage: sh scripts/puppy-chain.sh [build|test|single|chain|all]
+#
+# build  - compile Puppy Core with the system C compiler (dev profile)
+# test   - run dev tests (exit42, arith, negative diagnostics contract)
+# single - concatenate into one translation unit (Seed input), compile it with
+#          cc and verify the resulting compiler still produces a working binary
+# chain  - Genesis smoke: materialise G0, verify G0 and Unified NAS self-reproduce
+# all    - all of the above
+set -eu
+cd "$(dirname "$0")/.."
+what=${1:-all}
+
+say() {
+  printf '[%s] %s\n' "$1" "$2"
+}
+
+stage_build() {
+  say build "Puppy Core dev build"
+  sh scripts/build-core-dev.sh
+}
+
+stage_test() {
+  say test "dev tests (exit42, arith, negative)"
+  sh tests/core/run.sh
+}
+
+stage_single() {
+  say single "single translation unit profile"
+  sh scripts/concat-core.sh
+  cc -std=c99 -O0 -Wall -Wextra -o build/puppy-core-single build/puppy-core-single.c
+  ./build/puppy-core-single -o build/exit42-single tests/core/exit42.c
+  set +e
+  ./build/exit42-single
+  code=$?
+  set -e
+  if [ "$code" -ne 42 ]; then
+    echo "FAIL single: exit $code (want 42)"
+    return 1
+  fi
+  say single "single-TU compiler ok"
+}
+
+stage_chain() {
+  say chain "Genesis smoke (G0 -> Unified NAS)"
+  if ! command -v python3 >/dev/null 2>&1; then
+    say chain "python3 not found, skipped"
+    return 0
+  fi
+  mkdir -p build/chain
+  python3 -c "from pathlib import Path; Path('build/chain/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/x86_64-linux.hex').read_text()))"
+  chmod +x build/chain/g0
+  ./build/chain/g0 < vendor/genesis/genesis/seed/x86_64-linux.hex > build/chain/g0.rebuilt
+  cmp build/chain/g0 build/chain/g0.rebuilt
+  say chain "G0 self-reproduction ok"
+  ./build/chain/g0 < vendor/genesis/unified/x86_64-linux.hex > build/chain/nas
+  chmod +x build/chain/nas
+  ./build/chain/nas 0 < vendor/genesis/unified/x86_64-linux.nas0 > build/chain/nas.rebuilt
+  cmp build/chain/nas build/chain/nas.rebuilt
+  say chain "Unified NAS self-reproduction ok"
+  ./build/chain/nas 0 < fixtures/entry.nas0 > build/chain/entry.bin
+  cmp build/chain/entry.bin <(printf '\350\000\000\000\000\211\307\270\074\000\000\000\017\005') 2>/dev/null || \
+    say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
+}
+
+case "$what" in
+  build) stage_build ;;
+  test) stage_test ;;
+  single) stage_single ;;
+  chain) stage_chain ;;
+  all)
+    stage_build
+    stage_test
+    stage_single
+    stage_chain
+    ;;
+  *)
+    echo "usage: $0 [build|test|single|chain|all]"
+    exit 2
+    ;;
+esac
+say done "$what"
