@@ -16,5 +16,7 @@ strtest2 rc=7 (want 7)
 [chain] Unified NAS self-reproduction ok
 [chain] entry fixture assembled (14 bytes)
 [seed] NAS3 pipeline smoke (Unified NAS mode a -> memory42)
-scripts/puppy-chain.sh: 101: ./build/seed/memory42.bin: Exec format error
-nas3 memory42 rc=126 (want 42)
+nas3 memory42 flat bytes=46
+ 48 b9 08 00 00 00 00 00 00 00 48 29 cc 48 b8 2a
+Segmentation fault (core dumped)
+nas3 memory42 rc=139 (want 42)
