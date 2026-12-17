@@ -96,7 +96,10 @@ flat = open(sys.argv[1], 'rb').read()
 out = sys.argv[2]
 base = 0x400000
 off = 0x100
-size = off + len(flat)
+# entry stub: call flat (rel=9 -> 0x105+9=0x10e), mov edi,eax; mov eax,60; syscall
+stub = b'\xe8' + struct.pack('<i', 9) + b'\x89\xc7' + b'\xb8' + struct.pack('<I', 60) + b'\x0f\x05'
+body = stub + flat
+size = off + len(body)
 hdr = bytearray(0x100)
 hdr[0:4] = b'\x7fELF'
 hdr[4] = 2
@@ -119,7 +122,7 @@ struct.pack_into('<Q', hdr, 88, base)
 struct.pack_into('<Q', hdr, 96, size)
 struct.pack_into('<Q', hdr, 104, size)
 struct.pack_into('<Q', hdr, 112, 0x1000)
-open(out, 'wb').write(bytes(hdr) + b'\0' * (off - len(hdr)) + flat)
+open(out, 'wb').write(bytes(hdr) + b'\0' * (off - len(hdr)) + body)
 PY
   chmod +x "$2"
 }
