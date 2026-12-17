@@ -23,8 +23,6 @@ stage_test() {
 stage_single() {
   say single "single translation unit profile"
   sh scripts/concat-core.sh
-  # puppy_syscall lives in the .S file; cc needs it to link the single TU.
-  # (Core itself lowers puppy_syscall(...) to the syscall instruction.)
   cc -std=c99 -O0 -Wall -Wextra -o build/puppy-core-single build/puppy-core-single.c puppy/runtime/sys_linux_x86_64.S
   ./build/puppy-core-single -o build/exit42-single tests/core/exit42.c
   set +e
@@ -91,14 +89,51 @@ stage_chain() {
   say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
 }
 
+wrap_elf() {
+  python3 - "$1" "$2" <<'PY'
+import struct, sys
+flat = open(sys.argv[1], 'rb').read()
+out = sys.argv[2]
+base = 0x400000
+off = 0x100
+size = off + len(flat)
+hdr = bytearray(0x100)
+hdr[0:4] = b'\x7fELF'
+hdr[4] = 2
+hdr[5] = 1
+hdr[6] = 1
+struct.pack_into('<H', hdr, 16, 2)
+struct.pack_into('<H', hdr, 18, 0x3e)
+struct.pack_into('<I', hdr, 20, 1)
+struct.pack_into('<Q', hdr, 24, base + off)
+struct.pack_into('<Q', hdr, 32, 64)
+struct.pack_into('<I', hdr, 48, 0)
+struct.pack_into('<H', hdr, 52, 64)
+struct.pack_into('<H', hdr, 54, 56)
+struct.pack_into('<H', hdr, 56, 1)
+struct.pack_into('<I', hdr, 64, 1)
+struct.pack_into('<I', hdr, 68, 5)
+struct.pack_into('<Q', hdr, 72, 0)
+struct.pack_into('<Q', hdr, 80, base)
+struct.pack_into('<Q', hdr, 88, base)
+struct.pack_into('<Q', hdr, 96, size)
+struct.pack_into('<Q', hdr, 104, size)
+struct.pack_into('<Q', hdr, 112, 0x1000)
+open(out, 'wb').write(bytes(hdr) + b'\0' * (off - len(hdr)) + flat)
+PY
+  chmod +x "$2"
+}
+
 stage_seed() {
   say seed "NAS3 pipeline smoke (Unified NAS mode a -> memory42)"
   [ -x build/chain/nas ] || stage_chain
   mkdir -p build/seed
-  ./build/chain/nas a < vendor/genesis/examples/memory42-x64.nas3 > build/seed/memory42.bin
-  chmod +x build/seed/memory42.bin
+  ./build/chain/nas a < vendor/genesis/examples/memory42-x64.nas3 > build/seed/memory42.flat
+  echo "nas3 memory42 flat bytes=$(( $(wc -c < build/seed/memory42.flat) ))"
+  od -An -tx1 -N 16 build/seed/memory42.flat
+  wrap_elf build/seed/memory42.flat build/seed/memory42.elf
   set +e
-  ./build/seed/memory42.bin
+  ./build/seed/memory42.elf
   rc=$?
   set -e
   echo "nas3 memory42 rc=$rc (want 42)"
