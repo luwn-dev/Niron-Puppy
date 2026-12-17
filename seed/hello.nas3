@@ -1,12 +1,13 @@
 # Puppy Seed — NAS3 syscall smoke: write(1, "HI\n", 3); exit(0).
 # Flat layout: 64 bytes code, then 48 49 0A.
 # String address = ELF_BASE(0x400000) + 0x100 + 14-byte stub + 64 = 0x40014e.
+# NAS1 raw bytes are two hex digits per token: 0F 05, not 0F05.
 x64.movi:r0,0000000000000001
 x64.movi:r7,0000000000000001
 x64.movi:r6,000000000040014e
 x64.movi:r2,0000000000000003
-0F05
+0F 05
 x64.movi:r0,000000000000003c
 x64.movi:r7,0000000000000000
-0F05
+0F 05
 48 49 0A
