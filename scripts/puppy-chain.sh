@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puppy chain automation.
 # Apache-2.0 (Niron-Puppy).
-# Usage: sh scripts/puppy-chain.sh [build|test|single|chain|selfhost|all]
+# Usage: sh scripts/puppy-chain.sh [build|test|single|chain|seed|selfhost|all]
 set -eu
 cd "$(dirname "$0")/.."
 what=${1:-all}
@@ -91,6 +91,23 @@ stage_chain() {
   say chain "entry fixture assembled ($(wc -c < build/chain/entry.bin) bytes)"
 }
 
+stage_seed() {
+  say seed "NAS3 pipeline smoke (Unified NAS mode a -> memory42)"
+  [ -x build/chain/nas ] || stage_chain
+  mkdir -p build/seed
+  ./build/chain/nas a < vendor/genesis/examples/memory42-x64.nas3 > build/seed/memory42.bin
+  chmod +x build/seed/memory42.bin
+  set +e
+  ./build/seed/memory42.bin
+  rc=$?
+  set -e
+  echo "nas3 memory42 rc=$rc (want 42)"
+  if [ "$rc" -ne 42 ]; then
+    return 1
+  fi
+  say seed "NAS3 pipeline ok (Seed target assembler ready)"
+}
+
 # Print the failing line with a couple of neighbours so CI logs are self-describing.
 show_error_context() {
   errfile=$1
@@ -173,16 +190,18 @@ case "$what" in
   test) stage_test ;;
   single) stage_single ;;
   chain) stage_chain ;;
+  seed) stage_seed ;;
   selfhost) stage_selfhost ;;
   all)
     stage_build
     stage_test
     stage_single
     stage_chain
+    stage_seed
     stage_selfhost
     ;;
   *)
-    echo "usage: $0 [build|test|single|chain|selfhost|all]"
+    echo "usage: $0 [build|test|single|chain|seed|selfhost|all]"
     exit 2
     ;;
 esac
