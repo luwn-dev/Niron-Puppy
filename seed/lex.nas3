@@ -1,0 +1,508 @@
+# Puppy Seed — NAS3 lexer (Phase 1, seed/lex.nas3).
+# Reads C-subset source on stdin, writes a token dump on stdout, one token per line:
+#   I<ident>   N<decimal>   P<punct>   (comments and whitespace are dropped).
+# Registers: r4 = rsp buffer base (src +0, out +0x10000, digits +0x30000),
+#   r3 = i, r5 = len, r9 = out cursor, r12 = 1, r10 = 0, r11 = '0', r8 = LF.
+
+# ---- setup ----
+x64.movi:r11,0000000000040000
+x64.sub:r4,r11
+x64.xor:r3,r3
+x64.xor:r5,r5
+x64.xor:r10,r10
+x64.movi:r12,0000000000000001
+x64.movi:r11,0000000000010000
+x64.mov:r9,r4
+x64.add:r9,r11
+x64.movi:r11,0000000000000030
+x64.movi:r8,000000000000000a
+
+# ---- read all of stdin (up to 64 KiB) into src ----
+:read_loop
+x64.xor:r0,r0
+x64.xor:r7,r7
+x64.mov:r6,r4
+x64.add:r6,r5
+x64.movi:r2,0000000000010000
+syscall
+x64.cmp:r0,r10
+jle:read_done
+x64.add:r5,r0
+x64.movi:r1,0000000000010000
+x64.cmp:r5,r1
+jl:read_loop
+:read_done
+
+# ---- main loop: skip trivia ----
+:lex_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:lex_eof
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 20
+je:adv1
+3C 09
+jb:chk_comment
+3C 0D
+jbe:adv1
+:chk_comment
+3C 2F
+jne:classify
+x64.mov:r0,r4
+x64.add:r0,r3
+x64.add:r0,r12
+0F B6 00
+3C 2F
+je:line_comment
+3C 2A
+je:block_comment
+jmp:classify
+:adv1
+x64.add:r3,r12
+jmp:lex_loop
+
+# ---- // line comment ----
+:line_comment
+x64.add:r3,r12
+:lc_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:lex_eof
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 0A
+je:adv1
+x64.add:r3,r12
+jmp:lc_loop
+
+# ---- /* block comment */ ----
+:block_comment
+x64.add:r3,r12
+x64.add:r3,r12
+:bc_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:lex_eof
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 2A
+jne:bc_next
+x64.mov:r0,r4
+x64.add:r0,r3
+x64.add:r0,r12
+0F B6 00
+3C 2F
+jne:bc_next
+x64.add:r3,r12
+x64.add:r3,r12
+jmp:lex_loop
+:bc_next
+x64.add:r3,r12
+jmp:bc_loop
+
+# ---- classify a token (al = c) ----
+:classify
+3C 22
+je:do_string
+3C 27
+je:do_char
+3C 30
+jb:cls_sym
+3C 39
+jbe:do_number
+3C 41
+jb:cls_sym
+3C 5A
+jbe:do_ident
+3C 5F
+je:do_ident
+3C 61
+jb:cls_sym
+3C 7A
+jbe:do_ident
+jmp:cls_sym
+
+# ---- identifier ----
+:do_ident
+x64.mov:r13,r4
+x64.add:r13,r3
+x64.add:r3,r12
+:ident_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:ident_end
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+call:is_ident1
+x64.cmp:r0,r10
+je:ident_end
+x64.add:r3,r12
+jmp:ident_loop
+:ident_end
+x64.mov:r14,r4
+x64.add:r14,r3
+x64.movi:r0,0000000000000049
+call:emit_c
+call:emit_range
+x64.mov:r0,r8
+call:emit_c
+jmp:lex_loop
+
+# ---- number (decimal or 0x hex) ----
+:do_number
+x64.xor:r14,r14
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 30
+jne:dec_loop
+x64.mov:r0,r4
+x64.add:r0,r3
+x64.add:r0,r12
+0F B6 00
+3C 58
+je:hex_start
+3C 78
+je:hex_start
+jmp:dec_loop
+:dec_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:num_done
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 30
+jb:num_done
+3C 39
+ja:num_done
+2C 30
+x64.mov:r15,r0
+4D 6B F6 0A
+x64.add:r14,r15
+x64.add:r3,r12
+jmp:dec_loop
+:hex_start
+x64.add:r3,r12
+x64.add:r3,r12
+:hex_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:num_done
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 30
+jb:num_done
+3C 39
+jbe:hex_dec
+3C 41
+jb:num_done
+3C 46
+jbe:hex_upper
+3C 61
+jb:num_done
+3C 66
+jbe:hex_lower
+jmp:num_done
+:hex_dec
+2C 30
+jmp:hex_acc
+:hex_upper
+2C 37
+jmp:hex_acc
+:hex_lower
+2C 57
+:hex_acc
+x64.mov:r15,r0
+49 C1 E6 04
+x64.add:r14,r15
+x64.add:r3,r12
+jmp:hex_loop
+:num_done
+:suffix_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:suffix_done
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 75
+je:suffix_skip
+3C 55
+je:suffix_skip
+3C 6C
+je:suffix_skip
+3C 4C
+jne:suffix_done
+:suffix_skip
+x64.add:r3,r12
+jmp:suffix_loop
+:suffix_done
+x64.movi:r0,000000000000004e
+call:emit_c
+call:pnum
+x64.mov:r0,r8
+call:emit_c
+jmp:lex_loop
+
+# ---- string literal: S + raw text between quotes ----
+:do_string
+x64.add:r3,r12
+x64.mov:r13,r4
+x64.add:r13,r3
+:str_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:str_eof
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 5C
+je:str_esc
+3C 22
+je:str_close
+x64.add:r3,r12
+jmp:str_loop
+:str_esc
+x64.add:r3,r12
+x64.add:r3,r12
+jmp:str_loop
+:str_close
+x64.mov:r14,r4
+x64.add:r14,r3
+x64.add:r3,r12
+jmp:str_emit
+:str_eof
+x64.mov:r14,r4
+x64.add:r14,r3
+:str_emit
+x64.movi:r0,0000000000000053
+call:emit_c
+call:emit_range
+x64.mov:r0,r8
+call:emit_c
+jmp:lex_loop
+
+# ---- char literal: C + raw text between quotes ----
+:do_char
+x64.add:r3,r12
+x64.mov:r13,r4
+x64.add:r13,r3
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:chr_eof
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 5C
+jne:chr_plain
+x64.add:r3,r12
+:chr_plain
+x64.add:r3,r12
+x64.mov:r14,r4
+x64.add:r14,r3
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:chr_emit
+x64.mov:r0,r4
+x64.add:r0,r3
+0F B6 00
+3C 27
+jne:chr_emit
+x64.add:r3,r12
+jmp:chr_emit
+:chr_eof
+x64.mov:r14,r4
+x64.add:r14,r3
+:chr_emit
+x64.movi:r0,0000000000000043
+call:emit_c
+call:emit_range
+x64.mov:r0,r8
+call:emit_c
+jmp:lex_loop
+
+# ---- punctuator (one or two chars) ----
+:cls_sym
+x64.mov:r13,r4
+x64.add:r13,r3
+x64.mov:r14,r0
+x64.mov:r1,r3
+x64.add:r1,r12
+x64.xor:r15,r15
+x64.cmp:r1,r5
+jge:sym_c1_done
+x64.mov:r0,r4
+x64.add:r0,r1
+0F B6 00
+x64.mov:r15,r0
+:sym_c1_done
+x64.mov:r0,r15
+3C 3D
+jne:sym_not_eq
+x64.mov:r0,r14
+3C 3D
+je:sym_two
+3C 21
+je:sym_two
+3C 3C
+je:sym_two
+3C 3E
+je:sym_two
+3C 2B
+je:sym_two
+3C 2D
+je:sym_two
+3C 2A
+je:sym_two
+3C 2F
+je:sym_two
+3C 25
+je:sym_two
+3C 26
+je:sym_two
+3C 7C
+je:sym_two
+3C 5E
+je:sym_two
+jmp:sym_one
+:sym_not_eq
+x64.mov:r0,r15
+x64.cmp:r0,r14
+jne:sym_arrow
+x64.mov:r0,r14
+3C 26
+je:sym_two
+3C 7C
+je:sym_two
+3C 3C
+je:sym_two
+3C 3E
+je:sym_two
+3C 2B
+je:sym_two
+3C 2D
+je:sym_two
+3C 23
+je:sym_two
+jmp:sym_one
+:sym_arrow
+x64.mov:r0,r14
+3C 2D
+jne:sym_one
+x64.mov:r0,r15
+3C 3E
+jne:sym_one
+jmp:sym_two
+:sym_two
+x64.add:r3,r12
+:sym_one
+x64.add:r3,r12
+x64.mov:r14,r4
+x64.add:r14,r3
+x64.movi:r0,0000000000000050
+call:emit_c
+call:emit_range
+x64.mov:r0,r8
+call:emit_c
+jmp:lex_loop
+
+# ---- emit one byte (al) at out cursor ----
+:emit_c
+x64.mov:r1,r0
+x64.mov:r0,r9
+88 08
+x64.add:r9,r12
+ret
+
+# ---- emit bytes [r13, r14) ----
+:emit_range
+x64.mov:r15,r13
+:er_loop
+x64.mov:r1,r15
+x64.cmp:r1,r14
+jge:er_done
+x64.mov:r0,r15
+0F B6 00
+x64.mov:r1,r0
+x64.mov:r0,r9
+88 08
+x64.add:r9,r12
+x64.add:r15,r12
+jmp:er_loop
+:er_done
+ret
+
+# ---- print decimal value r14 ----
+:pnum
+x64.movi:r13,0000000000030000
+x64.add:r13,r4
+4D 85 F6
+jne:pnum_loop
+x64.mov:r0,r11
+call:emit_c
+ret
+:pnum_loop
+4D 85 F6
+je:pnum_emit
+x64.mov:r0,r14
+x64.xor:r2,r2
+x64.movi:r1,000000000000000a
+48 F7 F1
+x64.mov:r14,r0
+x64.mov:r0,r2
+x64.add:r0,r11
+x64.sub:r13,r12
+x64.mov:r1,r0
+x64.mov:r0,r13
+88 08
+jmp:pnum_loop
+:pnum_emit
+x64.movi:r14,0000000000030000
+x64.add:r14,r4
+call:emit_range
+ret
+
+# ---- is_ident1(al) -> rax 0/1 ----
+:is_ident1
+3C 30
+jb:ii_no
+3C 39
+jbe:ii_yes
+3C 41
+jb:ii_no
+3C 5A
+jbe:ii_yes
+3C 5F
+je:ii_yes
+3C 61
+jb:ii_no
+3C 7A
+jbe:ii_yes
+:ii_no
+x64.xor:r0,r0
+ret
+:ii_yes
+x64.movi:r0,0000000000000001
+ret
+
+# ---- write out buffer and exit(0) ----
+:lex_eof
+x64.movi:r1,0000000000010000
+x64.mov:r2,r9
+x64.sub:r2,r4
+x64.sub:r2,r1
+x64.movi:r0,0000000000000001
+x64.movi:r7,0000000000000001
+x64.movi:r6,0000000000010000
+x64.add:r6,r4
+syscall
+x64.movi:r0,000000000000003c
+x64.movi:r7,0000000000000000
+syscall
