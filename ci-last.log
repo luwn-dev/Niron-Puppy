@@ -7,7 +7,7 @@ ok   exit42
 tests/core/negative/bad.c:3:8: error: E-C-TYPE: undeclared identifier
 ok   negative/bad
 [single] single translation unit profile
-wrote build/puppy-core-single.c
+wrote build/puppy-core-single.c (62969 bytes)
 [single] single-TU compiler ok
 strtest rc=0 out=[HELLO]
 strtest2 rc=7 (want 7)
