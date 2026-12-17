@@ -146,7 +146,6 @@ stage_seed() {
   say seed "Seed first NAS3 source (seed/exit42.nas3)"
   ./build/chain/nas a < seed/exit42.nas3 > build/seed/seed-exit42.flat
   echo "seed exit42 flat bytes=$(( $(wc -c < build/seed/seed-exit42.flat) ))"
-  od -An -tx1 -N 16 build/seed/seed-exit42.flat
   wrap_elf build/seed/seed-exit42.flat build/seed/seed-exit42.elf
   set +e
   ./build/seed/seed-exit42.elf
@@ -157,6 +156,19 @@ stage_seed() {
     return 1
   fi
   say seed "seed/exit42.nas3 ok"
+  say seed "Seed NAS3 hello (write syscall)"
+  ./build/chain/nas a < seed/hello.nas3 > build/seed/hello.flat
+  echo "seed hello flat bytes=$(( $(wc -c < build/seed/hello.flat) ))"
+  wrap_elf build/seed/hello.flat build/seed/hello.elf
+  set +e
+  out=$(./build/seed/hello.elf)
+  rc=$?
+  set -e
+  echo "seed hello rc=$rc out=[$out] (want rc=0 out=[HI])"
+  if [ "$rc" -ne 0 ] || [ "$out" != "HI" ]; then
+    return 1
+  fi
+  say seed "seed/hello.nas3 ok"
 }
 
 show_error_context() {
