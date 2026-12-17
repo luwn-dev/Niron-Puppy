@@ -48,3 +48,13 @@ jobs:
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "ci: last chain log [skip ci]"
           git push
+
+      - name: Publish v1.0.0 release (once)
+        if: always() && github.event_name == 'push' && success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then echo "release v1.0.0 already exists"; exit 0; fi
+          if [ ! -f docs/SELFHOST.md ]; then echo "no docs/SELFHOST.md"; exit 0; fi
+          gh release create v1.0.0 --target "$GITHUB_SHA" --title "Niron-Puppy v1.0.0 — Puppy Core self-host fixpoint" --notes-file docs/SELFHOST.md
