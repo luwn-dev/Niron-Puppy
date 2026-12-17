@@ -169,6 +169,75 @@ stage_seed() {
     return 1
   fi
   say seed "seed/hello.nas3 ok"
+  say seed "Seed NAS3 lexer (seed/lex.nas3 -> token dump)"
+  ./build/chain/nas a < seed/lex.nas3 > build/seed/lex.flat
+  echo "seed lex flat bytes=$(( $(wc -c < build/seed/lex.flat) ))"
+  wrap_elf build/seed/lex.flat build/seed/lex.elf
+  set +e
+  ./build/seed/lex.elf < tests/core/exit42.c > build/seed/lex-exit42.out
+  rc=$?
+  ./build/seed/lex.elf < seed/tests/lex-sample.c > build/seed/lex-sample.out
+  rc2=$?
+  ./build/seed/lex.elf < seed/tests/lex-string.c > build/seed/lex-string.out
+  rc3=$?
+  set -e
+  if [ "$rc" -ne 0 ] || [ "$rc2" -ne 0 ] || [ "$rc3" -ne 0 ]; then
+    echo "FAIL seed lex: rc=$rc/$rc2/$rc3"
+    return 1
+  fi
+  for pair in "exit42:build/seed/lex-exit42.out" "sample:build/seed/lex-sample.out" "string:build/seed/lex-string.out"; do
+    name=${pair%%:*}
+    file=${pair#*:}
+    if ! cmp -s "$file" "seed/tests/lex-$name.expected"; then
+      echo "FAIL seed lex: token dump differs for $name"
+      echo "--- got ---"
+      head -c 400 "$file" || true
+      echo
+      echo "--- want ---"
+      head -c 400 "seed/tests/lex-$name.expected" || true
+      echo
+      return 1
+    fi
+    say seed "seed lex $name tokens ok ($(wc -l < "$file") tokens)"
+  done
+  say seed "Seed mini compiler (seed/cc.nas3 -> ELF64 on stdout)"
+  ./build/chain/nas a < seed/cc.nas3 > build/seed/cc.flat
+  echo "seed cc flat bytes=$(( $(wc -c < build/seed/cc.flat) ))"
+  wrap_elf build/seed/cc.flat build/seed/cc.elf
+  set +e
+  ./build/seed/cc.elf < tests/core/exit42.c > build/seed/cc-exit42.elf 2>build/seed/cc-exit42.err
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    echo "FAIL seed cc: rc=$rc compiling tests/core/exit42.c"
+    cat build/seed/cc-exit42.err || true
+    return 1
+  fi
+  echo "seed cc elf bytes=$(( $(wc -c < build/seed/cc-exit42.elf) ))"
+  chmod +x build/seed/cc-exit42.elf
+  set +e
+  ./build/seed/cc-exit42.elf
+  rc=$?
+  set -e
+  echo "seed cc exit42 rc=$rc (want 42)"
+  if [ "$rc" -ne 42 ]; then
+    return 1
+  fi
+  say seed "seed/cc.nas3 compiles exit42.c ok"
+  cat > build/seed/cc-expr.c <<'EOF'
+int main(void) { return (1 + 2) * 12 - 9; }
+EOF
+  ./build/seed/cc.elf < build/seed/cc-expr.c > build/seed/cc-expr.elf
+  chmod +x build/seed/cc-expr.elf
+  set +e
+  ./build/seed/cc-expr.elf
+  rc=$?
+  set -e
+  echo "seed cc expr rc=$rc (want 27)"
+  if [ "$rc" -ne 27 ]; then
+    return 1
+  fi
+  say seed "seed/cc.nas3 expression codegen ok"
 }
 
 show_error_context() {
