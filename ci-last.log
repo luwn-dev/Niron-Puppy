@@ -22,11 +22,6 @@ nas3 memory42 rc=42 (want 42)
 [seed] NAS3 pipeline ok (Seed target assembler ready)
 [seed] Seed first NAS3 source (seed/exit42.nas3)
 seed exit42 flat bytes=11
- 48 b8 2a 00 00 00 00 00 00 00 c3
 seed exit42 rc=42 (want 42)
 [seed] seed/exit42.nas3 ok
-[selfhost] A -> B -> C fixpoint
-[selfhost] A compiles Core -> B
-[selfhost] B compiles Core -> C
-[selfhost] B == C fixpoint, sha256 635b7a4606dfabb78b6ed032300049c17f7a02b4b0bb0c3fa57d19c45a359ceb
-[done] all
+[seed] Seed NAS3 hello (write syscall)
