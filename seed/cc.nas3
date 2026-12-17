@@ -1,0 +1,508 @@
+# Puppy Seed — NAS3 mini C compiler v1 (seed/cc.nas3).
+# stdin = C source, stdout = ELF64 executable (static, non-PIE, base 0x400000).
+# Accepted unit: int main(void) { return <expr>; }
+# expr: decimal literals, unary +/-, + - * / % (precedence), parentheses.
+# Registers kept: r8 frame base, r3 src cursor, r5 src len, r13 out base,
+#   r9 code cursor, r10 zero, r12 one. All else scratch.
+
+# ---- frame + read stdin ----
+x64.movi:r11,0000000000040000
+x64.sub:r4,r11
+x64.mov:r8,r4
+x64.xor:r3,r3
+x64.xor:r5,r5
+x64.xor:r10,r10
+x64.movi:r12,0000000000000001
+x64.movi:r11,0000000000010000
+x64.mov:r13,r8
+x64.add:r13,r11
+x64.mov:r9,r13
+x64.movi:r11,0000000000000100
+x64.add:r9,r11
+:read_loop
+x64.xor:r0,r0
+x64.xor:r7,r7
+x64.mov:r6,r8
+x64.add:r6,r5
+x64.movi:r2,0000000000010000
+syscall
+x64.cmp:r0,r10
+jle:read_done
+x64.add:r5,r0
+x64.movi:r1,0000000000010000
+x64.cmp:r5,r1
+jl:read_loop
+:read_done
+
+# ---- entry stub 14 B: call main; mov edi,eax; mov eax,60; syscall ----
+x64.movi:r15,b8c78900000009e8
+call:emit_u64
+x64.movi:r15,000000000000003c
+call:emit_u24
+x64.movi:r15,0000000000050f00
+call:emit_u24
+
+# ---- parse: int main ( void ) { return expr ; } ----
+call:skip_ident
+call:skip_ident
+x64.movi:r15,0000000000000028
+call:expect_char
+call:skip_ident
+x64.movi:r15,0000000000000029
+call:expect_char
+x64.movi:r15,000000000000007b
+call:expect_char
+call:skip_ident
+call:expr
+x64.movi:r15,000000000000003b
+call:expect_char
+x64.movi:r15,000000000000007d
+call:expect_char
+B0 C3
+call:emit_b
+
+# ---- sizes ----
+x64.mov:r0,r9
+x64.mov:r1,r13
+x64.movi:r2,0000000000000100
+x64.add:r1,r2
+x64.sub:r0,r1
+x64.add:r0,r2
+x64.movi:r2,0000000000000007
+x64.add:r0,r2
+x64.movi:r2,fffffffffffffff8
+x64.and:r0,r2
+x64.mov:r14,r0
+x64.movi:r2,0000000000000fff
+x64.mov:r15,r14
+x64.add:r15,r2
+x64.movi:r2,fffffffffffff000
+x64.and:r15,r2
+
+# ---- zero 0x100 header words ----
+x64.mov:r0,r13
+x64.movi:r1,0000000000000100
+x64.add:r1,r13
+x64.movi:r2,0000000000000008
+:zh_loop
+x64.st:r10,r0,00000000
+x64.add:r0,r2
+x64.cmp:r0,r1
+jl:zh_loop
+
+# ---- header fields ----
+x64.movi:r0,00010102464c457f
+x64.st:r0,r13,00000000
+x64.movi:r0,00000001003e0002
+x64.st:r0,r13,00000010
+x64.movi:r0,0000000000400100
+x64.st:r0,r13,00000018
+x64.movi:r0,0000000000000040
+x64.st:r0,r13,00000020
+x64.movi:r0,0038004000000000
+x64.st:r0,r13,00000030
+x64.movi:r0,0000000000000002
+x64.st:r0,r13,00000038
+x64.movi:r0,0000000500000001
+x64.st:r0,r13,00000040
+x64.movi:r0,0000000000400000
+x64.st:r0,r13,00000050
+x64.st:r0,r13,00000058
+x64.st:r14,r13,00000060
+x64.st:r14,r13,00000068
+x64.movi:r0,0000000000001000
+x64.st:r0,r13,00000070
+x64.movi:r0,0000000600000001
+x64.st:r0,r13,00000078
+x64.st:r15,r13,00000080
+x64.movi:r2,0000000000400000
+x64.mov:r0,r15
+x64.add:r0,r2
+x64.st:r0,r13,00000088
+x64.st:r0,r13,00000090
+x64.movi:r0,0000000000001000
+x64.st:r0,r13,000000a8
+
+# ---- zero pad code end .. data_off ----
+x64.mov:r0,r9
+x64.xor:r1,r1
+:pad_loop
+x64.cmp:r0,r15
+jge:pad_done
+88 08
+x64.add:r0,r12
+jmp:pad_loop
+:pad_done
+
+# ---- write image, exit 0 ----
+x64.mov:r14,r13
+x64.mov:r2,r15
+:wr_loop
+x64.cmp:r2,r10
+jle:wr_done
+x64.movi:r0,0000000000000001
+x64.movi:r7,0000000000000001
+x64.mov:r6,r14
+syscall
+x64.cmp:r0,r10
+jle:wr_done
+x64.add:r14,r0
+x64.sub:r2,r0
+jmp:wr_loop
+:wr_done
+x64.movi:r0,000000000000003c
+x64.movi:r7,0000000000000000
+syscall
+
+# ---- error: exit 2 ----
+:err2
+x64.movi:r0,000000000000003c
+x64.movi:r7,0000000000000002
+syscall
+
+# ---- emitter: one byte (al) at code cursor r9 ----
+:emit_b
+x64.mov:r1,r0
+x64.mov:r0,r9
+88 08
+x64.add:r9,r12
+ret
+:emit_u24
+x64.mov:r0,r15
+call:emit_b
+49 C1 EF 08
+x64.mov:r0,r15
+call:emit_b
+49 C1 EF 08
+x64.mov:r0,r15
+call:emit_b
+49 C1 EF 08
+ret
+:emit_u32
+call:emit_u24
+x64.mov:r0,r15
+call:emit_b
+49 C1 EF 08
+ret
+:emit_u64
+call:emit_u32
+call:emit_u32
+ret
+:emit_movi
+B0 48
+call:emit_b
+B0 B8
+call:emit_b
+call:emit_u64
+ret
+
+# ---- is_ident1(al) -> rax 0/1 ----
+:is_ident1
+3C 30
+jb:ii_no
+3C 39
+jbe:ii_yes
+3C 41
+jb:ii_no
+3C 5A
+jbe:ii_yes
+3C 5F
+je:ii_yes
+3C 61
+jb:ii_no
+3C 7A
+jbe:ii_yes
+:ii_no
+x64.xor:r0,r0
+ret
+:ii_yes
+x64.movi:r0,0000000000000001
+ret
+
+# ---- skip whitespace and comments ----
+:skip_trivia
+:st_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:st_done
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 20
+je:st_adv
+3C 09
+jb:st_chk
+3C 0D
+jbe:st_adv
+:st_chk
+3C 2F
+jne:st_done
+x64.mov:r0,r8
+x64.add:r0,r3
+x64.add:r0,r12
+0F B6 00
+3C 2F
+je:st_line
+3C 2A
+je:st_block
+jmp:st_done
+:st_adv
+x64.add:r3,r12
+jmp:st_loop
+:st_line
+x64.add:r3,r12
+x64.add:r3,r12
+:stl_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:st_done
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 0A
+je:st_adv
+x64.add:r3,r12
+jmp:stl_loop
+:st_block
+x64.add:r3,r12
+x64.add:r3,r12
+:stb_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:st_done
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 2A
+jne:stb_adv
+x64.mov:r0,r8
+x64.add:r0,r3
+x64.add:r0,r12
+0F B6 00
+3C 2F
+jne:stb_adv
+x64.add:r3,r12
+x64.add:r3,r12
+jmp:st_loop
+:stb_adv
+x64.add:r3,r12
+jmp:stb_loop
+:st_done
+ret
+
+# ---- skip one identifier ----
+:skip_ident
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:si_done
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+call:is_ident1
+x64.cmp:r0,r10
+je:si_done
+x64.add:r3,r12
+:si_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:si_done
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+call:is_ident1
+x64.cmp:r0,r10
+je:si_done
+x64.add:r3,r12
+jmp:si_loop
+:si_done
+ret
+
+# ---- expect the char in r15 ----
+:expect_char
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:err2
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+x64.cmp:r0,r15
+jne:err2
+x64.add:r3,r12
+ret
+
+# ---- expression: term (('+'|'-') term)* ----
+:expr
+call:term
+:ex_loop
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:ex_ret
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 2B
+je:ex_add
+3C 2D
+je:ex_sub
+:ex_ret
+ret
+:ex_add
+x64.add:r3,r12
+B0 50
+call:emit_b
+call:term
+B0 59
+call:emit_b
+x64.movi:r15,0000000000c80148
+call:emit_u24
+jmp:ex_loop
+:ex_sub
+x64.add:r3,r12
+B0 50
+call:emit_b
+call:term
+B0 59
+call:emit_b
+x64.movi:r15,0000000000c12948
+call:emit_u24
+x64.movi:r15,0000000000c88948
+call:emit_u24
+jmp:ex_loop
+
+# ---- term: unary (('*'|'/'|'%') unary)* ----
+:term
+call:unary
+:tm_loop
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:tm_ret
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 2A
+je:tm_mul
+3C 2F
+je:tm_div
+3C 25
+je:tm_mod
+:tm_ret
+ret
+:tm_mul
+x64.add:r3,r12
+B0 50
+call:emit_b
+call:unary
+B0 59
+call:emit_b
+x64.movi:r15,00000000c1af0f48
+call:emit_u32
+jmp:tm_loop
+:tm_div
+x64.add:r3,r12
+B0 50
+call:emit_b
+call:unary
+B0 59
+call:emit_b
+call:emit_div
+jmp:tm_loop
+:tm_mod
+x64.add:r3,r12
+B0 50
+call:emit_b
+call:unary
+B0 59
+call:emit_b
+call:emit_div
+x64.movi:r15,0000000000d08948
+call:emit_u24
+jmp:tm_loop
+
+# ---- division sequence: rax = rcx / rax (rcx = left, rax = right) ----
+:emit_div
+x64.movi:r15,0000000000c28948
+call:emit_u24
+x64.movi:r15,0000000000c88948
+call:emit_u24
+x64.movi:r15,0000000000d18948
+call:emit_u24
+x64.movi:r15,0000000000d23148
+call:emit_u24
+x64.movi:r15,0000000000f1f748
+call:emit_u24
+ret
+
+# ---- unary: ('+'|'-')? primary ----
+:unary
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:err2
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 2D
+je:un_minus
+3C 2B
+je:un_plus
+call:primary
+ret
+:un_plus
+x64.add:r3,r12
+call:unary
+ret
+:un_minus
+x64.add:r3,r12
+call:unary
+x64.movi:r15,0000000000d8f748
+call:emit_u24
+ret
+
+# ---- primary: number | '(' expr ')' ----
+:primary
+call:skip_trivia
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:err2
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 28
+je:pri_paren
+3C 30
+jb:err2
+3C 39
+ja:err2
+x64.xor:r15,r15
+:num_loop
+x64.mov:r1,r3
+x64.cmp:r1,r5
+jge:num_emit
+x64.mov:r0,r8
+x64.add:r0,r3
+0F B6 00
+3C 30
+jb:num_emit
+3C 39
+ja:num_emit
+2C 30
+x64.mov:r6,r0
+x64.mov:r0,r15
+4D 6B FF 0A
+x64.add:r15,r6
+x64.add:r3,r12
+jmp:num_loop
+:num_emit
+x64.mov:r0,r15
+call:emit_movi
+ret
+:pri_paren
+x64.add:r3,r12
+call:expr
+x64.movi:r15,0000000000000029
+call:expect_char
+ret
