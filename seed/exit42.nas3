@@ -1,0 +1,5 @@
+# Puppy Seed — first NAS3 smoke source.
+# movabs rax, 42 ; ret
+# Assembled with: ./build/chain/nas a < seed/exit42.nas3
+x64.movi:r0,000000000000002a
+C3

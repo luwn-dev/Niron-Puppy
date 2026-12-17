@@ -96,7 +96,6 @@ flat = open(sys.argv[1], 'rb').read()
 out = sys.argv[2]
 base = 0x400000
 off = 0x100
-# entry stub: call flat (rel=9 -> 0x105+9=0x10e), mov edi,eax; mov eax,60; syscall
 stub = b'\xe8' + struct.pack('<i', 9) + b'\x89\xc7' + b'\xb8' + struct.pack('<I', 60) + b'\x0f\x05'
 body = stub + flat
 size = off + len(body)
@@ -144,9 +143,22 @@ stage_seed() {
     return 1
   fi
   say seed "NAS3 pipeline ok (Seed target assembler ready)"
+  say seed "Seed first NAS3 source (seed/exit42.nas3)"
+  ./build/chain/nas a < seed/exit42.nas3 > build/seed/seed-exit42.flat
+  echo "seed exit42 flat bytes=$(( $(wc -c < build/seed/seed-exit42.flat) ))"
+  od -An -tx1 -N 16 build/seed/seed-exit42.flat
+  wrap_elf build/seed/seed-exit42.flat build/seed/seed-exit42.elf
+  set +e
+  ./build/seed/seed-exit42.elf
+  rc=$?
+  set -e
+  echo "seed exit42 rc=$rc (want 42)"
+  if [ "$rc" -ne 42 ]; then
+    return 1
+  fi
+  say seed "seed/exit42.nas3 ok"
 }
 
-# Print the failing line with a couple of neighbours so CI logs are self-describing.
 show_error_context() {
   errfile=$1
   cat "$errfile"
