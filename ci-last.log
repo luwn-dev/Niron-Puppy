@@ -28,8 +28,30 @@ seed exit42 rc=42 (want 42)
 seed hello flat bytes=67
 seed hello rc=0 out=[HI] (want rc=0 out=[HI])
 [seed] seed/hello.nas3 ok
-[selfhost] A -> B -> C fixpoint
-[selfhost] A compiles Core -> B
-[selfhost] B compiles Core -> C
-[selfhost] B == C fixpoint, sha256 635b7a4606dfabb78b6ed032300049c17f7a02b4b0bb0c3fa57d19c45a359ceb
-[done] all
+[seed] Seed NAS3 lexer (seed/lex.nas3 -> token dump)
+seed lex flat bytes=1666
+FAIL seed lex: token dump differs for exit42
+--- got ---
+Iint
+Imain
+P(
+Ivoid
+P)
+P{
+Ireturn
+N
+P;
+P}
+
+--- want ---
+Iint
+Imain
+P(
+Ivoid
+P)
+P{
+Ireturn
+N42
+P;
+P}
+
