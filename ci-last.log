@@ -15,8 +15,6 @@ strtest2 rc=7 (want 7)
 [chain] G0 self-reproduction ok
 [chain] Unified NAS self-reproduction ok
 [chain] entry fixture assembled (14 bytes)
-[selfhost] A -> B -> C fixpoint
-[selfhost] A compiles Core -> B
-[selfhost] B compiles Core -> C
-[selfhost] B == C fixpoint, sha256 635b7a4606dfabb78b6ed032300049c17f7a02b4b0bb0c3fa57d19c45a359ceb
-[done] all
+[seed] NAS3 pipeline smoke (Unified NAS mode a -> memory42)
+scripts/puppy-chain.sh: 101: ./build/seed/memory42.bin: Exec format error
+nas3 memory42 rc=126 (want 42)
