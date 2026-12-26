@@ -10,14 +10,15 @@ expect() {
   want=$1
   shift
   rc=0
-  "$@" || rc=$?
+  "$@" 2>"$t/last.stderr" || rc=$?
   if [ "$rc" != "$want" ]; then
+    cat "$t/last.stderr" >&2
     echo "$*: got $rc, expected $want" >&2
     exit 1
   fi
 }
 for stage in core-a core-b core-c core-d; do
-  for feature in updates flow; do
+  for feature in updates flow byteargs; do
     "$d/$stage" -o "$t/$stage-$feature" "tests/core/$feature.c"
     expect 42 "$t/$stage-$feature"
   done
@@ -61,6 +62,29 @@ SOURCE
 "$d/pp" "$t/main.c" > "$t/expanded.c"
 "$d/core-d" -o "$t/macro" "$t/expanded.c"
 expect 42 "$t/macro"
+cat > "$t/paste.c" <<'SOURCE'
+#include <constants.h>
+#define SUFFIX(x) val ## x
+#define TEXT(x) #x
+#define APPLY(x) A ## x
+#define PTR_SIZE 8
+#if PTR_SIZE == 4
+#error wrong_branch
+#elif defined(CONSTANTS) && PTR_SIZE == 8
+int main(void) {
+  int val7 = 35;
+  char *s = TEXT(test);
+  if (s[1] != 'e') return 1;
+  return APPLY(DD)(SUFFIX(7),
+                   7);
+}
+#else
+#error wrong_branch
+#endif
+SOURCE
+"$d/pp" -I "$t" "$t/paste.c" > "$t/paste-expanded.c"
+"$d/core-d" -o "$t/paste" "$t/paste-expanded.c"
+expect 42 "$t/paste"
 for input in '#if 1' '#endif' '#define F(x,x) x' '#if 1 + 1' '/*' '#unknown'; do
   echo "$input" > "$t/bad.c"
   expect 2 "$d/pp" "$t/bad.c" > "$t/out"
