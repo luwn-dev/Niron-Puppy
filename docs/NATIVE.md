@@ -42,8 +42,8 @@ normal development utilities. It checks Core and pp.c with
 
 ## Local baseline
 
-Linux amd64, source revision 03e5b161f56b. The native run also passed with
-a restricted PATH containing only the six named utilities above.
+Linux amd64, including the byte argument register fix and expanded
+preprocessor used in the [TinyCC build](TINYCC.md).
 
 | Artifact | File bytes |
 |---|---:|
@@ -53,10 +53,10 @@ a restricted PATH containing only the six named utilities above.
 | Pilot | 1,048,576 |
 | Core A | 2,097,152 |
 | Core B / C / D, each | 119,072 |
-| Puppy pp | 28,672 |
+| Puppy pp | 40,960 |
 
 Core B/C/D SHA-256:
-`0e3093cd85a6774da95f9154597b4909b4f4eaf92090168898e4cc9461cd87c7`.
+`212c7ea4693f8617cfe5385012e96e475fe3abbf4d65a02c40d9cf5e888e1818`.
 The original Core v1.0.0 hash applies only to its historical source.
 The first Rung/Pilot run against the older compiler also reproduced that
 historical fixpoint before the C feature changes.
@@ -92,11 +92,14 @@ large padded segments simplify this stage. Pilot reads less than 1 MiB,
 limits its emitted code to 1 MiB and uses a bounded metadata arena.
 Do not pass untrusted programs to these research tools.
 
-The standalone preprocessor accepts trusted relative quoted includes,
-object macros, up to 16 fixed parameters, argument expansion, #undef,
-#ifndef, #ifdef, #else, #endif and boolean #if (0/1, defined, !, &&, ||,
-parentheses). Depth is bounded at 32 for includes and macro expansion,
-63 for conditionals. Input, scratch and output each have 1 MiB budgets.
-It lacks general integer conditions, #elif, token pasting, stringification,
-variadic macros, full rescanning and system-header search. The --core
-header rule is specific to this source tree. No hosted libc is provided.
+The standalone preprocessor handles relative quoted includes and a single
+-I directory for angle includes, object macros, fixed parameter lists of
+up to 16 arguments, line continuation, selected stringification and token
+pasting, #undef, #ifdef, #ifndef, #else, #elif and #endif. Conditional
+expressions support decimal values, defined, comparisons and logical
+operators. Include and expansion depth are limited to 32, conditional
+nesting to 63 and macro names to 8,192. Input, scratch and output each
+have 4 MiB budgets. Variadic macros, complete rescanning and general
+integer constant expressions remain open. The --core mode handles the
+Puppy header specifically. The [TinyCC stage](TINYCC.md) adds a separate
+Linux ABI profile and uses system glibc.
