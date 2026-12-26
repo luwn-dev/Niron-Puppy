@@ -10,9 +10,22 @@ cd "$(dirname "$0")/.."
 umask 077
 mkdir "$d"
 gen=vendor/genesis
-"$g0" < "$gen/genesis/seed/x86_64-linux.hex" > "$d/g0"
+seed=$gen/genesis/seed
+nashex=$gen/unified/x86_64-linux.hex
+case ${PUPPY_G0_PROFILE:-canonical} in
+  canonical) self=$seed/x86_64-linux.hex ;;
+  compact) self=$seed/experimental/x86_64-linux.hex ;;
+  hex-lf)
+    self=$seed/experimental/hex-lf-x86_64-linux.hex
+    # This profile rejects spaces and comments. Only normalize the
+    # spaces in the pinned NAS dump. NAS still verifies its own image.
+    tr -d ' ' < "$nashex" > "$d/nas.hex"
+    nashex=$d/nas.hex ;;
+  *) echo 'Unknown PUPPY_G0_PROFILE' >&2; exit 2 ;;
+esac
+"$g0" < "$self" > "$d/g0"
 cmp "$g0" "$d/g0"
-"$g0" < "$gen/unified/x86_64-linux.hex" > "$d/nas"
+"$g0" < "$nashex" > "$d/nas"
 chmod +x "$d/nas"
 "$d/nas" 0 < "$gen/unified/x86_64-linux.nas0" > "$d/nas.check"
 cmp "$d/nas" "$d/nas.check"
