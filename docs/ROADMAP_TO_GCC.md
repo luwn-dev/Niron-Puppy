@@ -2,34 +2,33 @@
 
 ## Reproduced on Linux x86-64
 
-[Native bootstrap](NATIVE.md) reaches Core B/C/D equality and a
-self-reproduced preprocessor. The fast development route and independent
-route converge. The [dialect plan](DIALECT_C90_C99LITE.md) still applies.
-Core targets freestanding C90. Extended adds required C99 features
-selectively. C11 _Static_assert is a separate extension. Strict host syntax
-checks of the sources do not certify the language accepted by Puppy.
+The [native path](NATIVE.md) reaches identical Core B/C/D images and a
+self-reproduced preprocessor. The [dialect plan](DIALECT_C90_C99LITE.md)
+keeps freestanding C90 as the Core target with selected C99 features
+for downstream sources. C11 _Static_assert is a separate extension.
 
-## Next acceptance gates
+The [hosted path](TINYCC.md) builds TinyCC 0.9.27 from pinned source with
+a dedicated Puppy translator. TinyCC B/C/D match for the compiler, object
+and runtime archive. The initial TinyCC uses GNU as, ld and the system
+C runtime. The measured result covers one Linux amd64 configuration.
+GCC is currently used only for independent comparisons and development.
 
-1. **Preprocessor.** Use TinyCC release_0_9_27 as a compatibility probe.
-   Its [header](https://github.com/TinyCC/tinycc/blob/release_0_9_27/tcc.h)
-   needs config.h and hosted headers. Add include paths, integer conditions,
-   #elif, full macro rescanning, # and ##. Compare preprocessed token
-   streams on original fixtures. Keep third-party sources outside Puppy.
-2. **C and ABI.** Add parenthesized declarators, indirect calls, aggregate
-   initialization, variadic arguments, stack arguments and floating point.
-   Test calling conventions against a host compiler in both directions.
-   Expand the constant-expression evaluator beyond literal/enum cases.
-3. **Runtime and linking.** Establish headers, allocation, file APIs,
-   startup, ELF relocations and a measured dependency list. First link
-   and execute a multi-file application without the host compiler.
-4. **TinyCC.** Pin the source commit, generated configuration, dependencies
-   and target. Record every unsupported feature. Build the compiler,
-   run its tests and require two matching rebuilds. Preserve upstream
-   licensing and keep any adaptation patches explicit.
-5. **GCC.** Select historical C-buildable versions and compatible binutils,
-   libc and build utilities from measured prerequisites. Document the
-   transition to a C++-capable compiler before selecting a modern GCC.
-   Compare successive stages and run target tests before reporting success.
+## Remaining milestones
 
-No TinyCC or GCC build is claimed. No TinyCC implementation is vendored.
+1. **TinyCC coverage.** Expand from the current ABI, VLA and tcctest
+   checks to upstream regression and multi-file tests. Reproduce in a
+   second clean system. Track every difference against a reference build.
+2. **First link.** Replace external assembly and linking for TinyCC A.
+   Test instruction encoding, ELF relocations, startup and imports
+   independently. Require the same B/C/D result before retiring the
+   reference path.
+3. **Runtime.** Pin the headers, C library, startup objects and loader.
+   Rebuild them from source in an isolated sysroot and inventory every
+   tool needed for configure, generation and builds.
+4. **Toolchain.** Probe historical C-buildable GCC and compatible
+   binutils with the generated TinyCC. Pin versions based on observed
+   requirements. Close language, ABI and utility gaps with individual
+   regression tests.
+5. **GCC.** Build and compare consecutive stages, run target tests and
+   document remaining host dependencies. Verify the transition to a
+   C++-capable toolchain before attempting a modern GCC.
