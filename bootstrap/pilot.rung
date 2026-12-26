@@ -1,0 +1,303 @@
+# Pilot: single-translation-unit compiler for Puppy Core, Linux amd64.
+# Apache-2.0. Rung stack effects are given in source order.
+# P source cursor, T token, K kind, V value, H arena, N name list.
+# B output base, C code cursor, D initialized bytes, G zero-fill offset.
+# F frame bytes, L current loop, I integer type, U unsigned, Y byte.
+compile 0 0 0 60 $
+
+:stop ( !a 0 0 a 60 $ .
+:limit ( 3 stop .
+:fail ( 32 P 2 1 $ _ 2 stop .
+:check ( 0 = ? fail ; .
+:alloc ( !n H H n + 7 + 0 8 - & !H H 65000000 > ? limit ; .
+:eq ( !b !a { a , b , = ? a , 0 = ? 1 . ; a 1 + !a b 1 + !b } 0 .
+:is ( K 3 = ? _ 0 . ; T eq .
+:eat ( is ? next 1 . ; 0 .
+:need ( eat check .
+:digit ( !c c 47 > c 58 < & .
+:alpha ( !c c 64 > c 91 < & c 96 > c 123 < & | c 95 = | .
+:hexval ( !c c digit ? c 48 - . ; c 32 | !c c 96 > c 103 < & ? c 87 - . ; 99 .
+:take ( P , P 1 + !P .
+:escape (
+  take !c c 92 = ? take !c
+    c 110 = ? 10 . ; c 116 = ? 9 . ; c 114 = ? 13 . ;
+    c 118 = ? 11 . ; c 102 = ? 12 . ; c 48 = ? 0 . ;
+    c 92 = c 34 = | c 39 = | check
+  ; c .
+:trivia (
+  { 1 ?
+    P , 0 = ? P Z = check . ;
+    P , 33 < ? take _ \
+      P , 47 = P 1 + , 42 = & ?
+        P 2 + !P
+        { P , 42 = P 1 + , 47 = & 0 = ? take check }
+        P 2 + !P
+      \ P , 47 = P 1 + , 47 = & ?
+        { P , 0 > P , 10 = 0 = & ? take _ }
+      \ . ; ;
+    ;
+  } .
+:next (
+  trivia 0 !K 0 !V P !s P , !c
+  c 0 = ? 1 alloc !T . ;
+  c alpha ?
+    1 !K { P , alpha P , digit | ? take _ }
+  \ c digit ?
+    2 !K 10 !b
+    c 48 = ? 8 !b P 1 + , 32 | 120 = ? 16 !b P 2 + !P ; ;
+    P , hexval b < check
+    { P , hexval b < ? V b * take hexval + !V }
+    { P , 32 | 117 = P , 32 | 108 = | ? take _ }
+  \ c 39 = ? take _ escape !V take 39 = check 2 !K
+  \ c 34 = ?
+    take _ 3 !K H !T
+    { P , 34 = 0 = ? P , check escape H ~ H 1 + !H H 64999999 > ? limit ; }
+    take _ 1 alloc _ .
+  \
+    take _ P , !d
+    c d = c 38 = c 124 = | c 60 = | c 62 = | &
+    d 61 = c 33 = c 61 = | c 60 = | c 62 = | & |
+    c 45 = d 62 = & | ? take _ ;
+  ; ; ; ;
+  P s - 1 + alloc !T 0 !i
+  { s P < ? s , T i + ~ s 1 + !s i 1 + !i } .
+:id ( K 1 = check T next .
+# Type = size, element, kind (signed/unsigned/pointer/array/record), fields.
+:type ( !k !b !s 32 alloc !t s t ! b t 8 + ! k t 16 + ! t .
+:base ( 8 + @ .
+:kind ( 16 + @ .
+:ptr ( !t 8 t 2 type .
+:array ( !n !t n 0 > check n 16777216 > t @ 16777216 > | ? limit ; t @ n * t 3 type .
+:align ( 7 + 0 8 - & .
+# Name = next, spelling, category, type, value, reserved.
+:bind ( !v !t !k !s 48 alloc !p N p ! s p 8 + ! k p 16 + ! t p 24 + ! v p 32 + ! p !N p .
+:find ( !s N !p { p ? p 8 + @ s eq ? p . ; p @ !p } 0 .
+:ty ( 24 + @ .
+:val ( 32 + @ .
+:constant ( K 2 = ? V next . ; id find !p p check p kind 2 = check p val .
+:stars ( { "* eat ? ptr } .
+:bound ( "[ eat ? constant array "] need ; .
+:record (
+  0 !t K 1 = ? id !n n find !p
+    p ? p kind 6 = p kind 1 = | check p ty !t \ 0 0 4 type !t n 6 t 0 bind _ ;
+  \ 0 0 4 type !t ;
+  "{ eat ?
+    N !z 0 !h
+    { "} eat 0 = ?
+      spec checktype stars boundfield !f
+      h 0 = ? f !h ; f 32 + !o t @ o ! t @ f ty @ align + t !
+      "; need
+    }
+    h check 0 h ! N t 24 + ! z !N
+  ; t .
+:checktype ( !t t check t .
+:boundfield ( !t id 3 t bound 0 bind .
+:spec (
+  "const eat _
+  "struct eat ? record . ;
+  "void eat ? I . ;
+  "unsigned eat !u "signed eat _
+  "char eat ? 1 0 u type . ;
+  "short eat ? 2 0 u type . ;
+  "long eat ? 8 0 u type . ;
+  "int eat u | ? 4 0 u type . ;
+  T find !p p ? p kind 1 = ? next p ty . ; ; 0 .
+
+# Emit into a bounded code segment. Relative fixups are offsets in this image.
+:byte ( C B - 1048575 > ? limit ; C ~ C 1 + !C .
+:word ( C B - 1048572 > ? limit ; C ] C 4 + !C .
+:wide ( C B - 1048568 > ? limit ; C ! C 8 + !C .
+:hex ( !p { p , ? p , hexval 16 * p 1 + , hexval + byte p 2 + !p } .
+:imm ( "48b8 hex wide .
+:slot ( C 0 word .
+:patch ( !p C p - 4 - p ] .
+:back ( "e9 hex C - 4 - word .
+:jz ( "4885c00f84 hex slot .
+:jmp ( 233 byte slot .
+:linked ( !p p @ C !x x p ! word .
+:resolve ( !p { p ? p [ !n p patch n !p } .
+:literal ( !p D !q
+  { p , ? D 1048575 > ? limit ; p , B 1048576 + D + ~ D 1 + !D p 1 + !p }
+  D 1048567 > ? limit ; D 1 + !D q 6291456 + .
+:load ( !t t kind 3 = t kind 4 = | ? . ;
+  t @ 1 = ? t kind ? "480fb600 \ "480fbe00 ; hex . ;
+  t @ 2 = ? t kind ? "480fb700 \ "480fbf00 ; hex . ;
+  t @ 4 = ? t kind ? "8b00 \ "486300 ; hex . ;
+  "488b00 hex .
+:store ( !t "59 hex
+  t kind 4 = ? "4889cf4889c6 hex t @ !n "b9 hex n word "f3a4 hex . ;
+  t @ 1 = ? "8801 hex . ; t @ 2 = ? "668901 hex . ;
+  t @ 4 = ? "8901 hex . ; "488901 hex .
+:addr ( !s s kind 3 = ? "488d85 hex s val word . ;
+  s kind 4 = check s val imm .
+:local ( !t !n F t @ align + !F F 1048576 > ? limit ; n 3 t 0 F - bind .
+# Internal calls use the integer SysV registers. No external runtime.
+:args ( !n n 6 = ? "4159 hex ; n 4 > ? "4158 hex ; n 3 > ? "59 hex ;
+  n 2 > ? "5a hex ; n 1 > ? "5e hex ; n 0 > ? "5f hex ; .
+:callfn ( !s 0 !n
+  ") eat 0 = ? 1 !a { a ? 1 expr _ 80 byte n 1 + !n n 6 > ? limit ; ", eat !a } ") need ;
+  n args s invoke .
+:invoke ( !s s 8 + @ "puppy_syscall eq ? "4889f84889f74889d64889ca0f05 hex . ;
+  s kind 5 = check 232 byte s val ? s val C - 4 - word \ s 40 + linked ; .
+# E holds address-ness of the current expression. Arrays decay without a load.
+:force ( !t E ? t load ; 0 !E t .
+:primary (
+  0 !E
+  K 2 = ? V imm next I . ;
+  K 3 = ? T literal imm next Y ptr . ;
+  "sizeof eat ? "( need spec !t t ? t stars !t \ id find checktype ty !t ; ") need t @ imm U . ;
+  "( eat ? spec !t t ? t stars !t ") need unary force _ t . ;
+    1 expr !t ") need t . ;
+  id find !s s check
+  s kind 2 = ? s val imm I . ;
+  "( eat ? s callfn 0 !E s ty . ;
+  s addr 1 !E s ty .
+:post (
+  primary !t
+  { 1 ?
+    "[ eat ? t force base checktype !t 80 byte 1 expr _ "] need
+      "4869c0 hex t @ word "594801c8 hex 1 !E
+    \ "-> is ". is | ?
+      "-> eat ? t force base checktype !t \ ". need ;
+      t kind 4 = check id !n t 24 + @ !m
+      { m check m 8 + @ n eq 0 = ? m @ !m }
+      "4805 hex m val word m ty !t 1 !E
+    \ t . ; ;
+  } .
+:unary (
+  "& eat ? unary E check 0 !E ptr . ;
+  "* eat ? unary force base checktype 1 !E . ;
+  "- eat ? unary force "48f7d8 hex . ;
+  "~ eat ? unary force "48f7d0 hex . ;
+  "! eat ? unary force _ "4885c00f94c0480fb6c0 hex I . ;
+  "+ eat ? unary force . ; post .
+:prec (
+  "= is ? 1 . ; "? is ? 2 . ; "|| is ? 3 . ; "&& is ? 4 . ;
+  "| is ? 5 . ; "^ is ? 6 . ; "& is ? 7 . ; "== is "!= is | ? 8 . ;
+  "< is "> is | "<= is | ">= is | ? 9 . ;
+  "<< is ">> is | ? 10 . ; "+ is "- is | ? 11 . ;
+  "* is "/ is | "% is | ? 12 . ; 0 .
+:expr (
+  !m unary !t
+  { prec !p p m < 0 = ?
+    T !o next
+    p 1 = ?
+      E check 80 byte 1 expr _ t store 0 !E
+    \ t force _
+      p 2 = ? jz !a 1 expr !t ": need jmp !b a patch 2 expr _ b patch
+      \ p 5 < ?
+        "4885c0 hex p 3 = ? "0f85 \ "0f84 ; hex slot !a
+        p 1 + expr _ a patch "4885c00f95c0480fb6c0 hex I !t
+      \ 80 byte p 1 + expr !r t r o binary !t ; ;
+    ;
+  }
+  t force .
+:binary (
+  !o !r !t "59 hex
+  t kind 1 = t @ 8 = & r kind 1 = r @ 8 = & | !u
+  o "+ eq o "- eq | ?
+    t base ? r base 0 = ? "4869c0 hex t base @ word ; ;
+    o "+ eq ? "4801c8 hex \ "4829c848f7d8 hex ; t .
+  ;
+  o "* eq ? "480fafc1 hex t . ;
+  o "/ eq o "% eq | ? "4891489948f7f9 hex o "% eq ? "4889d0 hex ; t . ;
+  o "<< eq ? "489148d3e0 hex t . ;
+  o ">> eq ? u ? "489148d3e8 \ "489148d3f8 ; hex t . ;
+  o "& eq ? "4821c8 hex t . ;
+  o "| eq ? "4809c8 hex t . ;
+  o "^ eq ? "4831c8 hex t . ;
+  "4839c10f hex
+  o "== eq ? 148 byte ; o "!= eq ? 149 byte ;
+  o "< eq ? u ? 146 \ 156 ; byte ;
+  o "> eq ? u ? 151 \ 159 ; byte ;
+  o "<= eq ? u ? 150 \ 158 ; byte ;
+  o ">= eq ? u ? 147 \ 157 ; byte ;
+  "c0480fb6c0 hex I .
+
+# Statements and functions
+:decl ( !b 1 !a { a ?
+    b stars !t id !n t bound !t n t local !s
+    "= eat ? s addr 80 byte 1 expr _ t store ;
+    ", eat !a
+  } "; need .
+:stmt (
+  "{ eat ? N !z { "} eat 0 = ? stmt } z !N . ;
+  "; eat ? . ;
+  "return eat ? "; eat 0 = ? 1 expr _ "; need ; "c9c3 hex . ;
+  "if eat ? "( need 1 expr _ ") need jz !a stmt
+    "else eat ? jmp !b a patch stmt b patch \ a patch ; . ;
+  "break eat ? L check 233 byte L linked "; need . ;
+  "continue eat ? L check L 8 + @ back "; need . ;
+  "for is "while is | ?
+    L !z 16 alloc !L "for eat !f f 0 = ? "while need ;
+    "( need f ? "; eat 0 = ? 1 expr _ "; need ; ;
+    C !a
+    "; is 0 = ? 1 expr _ "4885c00f84 hex L linked ;
+    f ? "; need jmp !b C L 8 + ! ") is 0 = ? 1 expr _ ; a back b patch
+    \ a L 8 + ! ;
+    ") need stmt L 8 + @ back L @ resolve z !L . ;
+  spec !t t ? t decl . ;
+  1 expr _ "; need .
+:reg ( !i
+  i 0 = ? "4889bd hex . ; i 1 = ? "4889b5 hex . ;
+  i 2 = ? "488995 hex . ; i 3 = ? "48898d hex . ;
+  i 4 = ? "4c8985 hex . ; i 5 = ? "4c898d hex . ; limit .
+:func (
+  !t !n n find !s s 0 = ? n 5 t 0 bind !s ; s kind 5 = check
+  N !z 0 !F 0 !i
+  ") eat 0 = ? "void is P , 41 = & ? next \ 1 !a { a ?
+      spec checktype stars !p id p local _ i 1 + !i ", eat !a
+    } ; ") need ;
+  "; eat 0 = ?
+    s val 0 = check C s 32 + ! s 40 + @ resolve 0 s 40 + !
+    "554889e54881ec hex slot !b
+    0 !a { a i < ? a reg 0 a 1 + 8 * - word a 1 + !a }
+    "{ is check stmt "31c0c9c3 hex F 15 + 0 16 - & b ]
+  ; z !N .
+:enum (
+  "{ need 0 !v
+  { "} eat 0 = ?
+    id !n "= eat ? constant !v ; n 2 I v bind _ v 1 + !v
+    ", eat 0 = ? "} need "; need . ;
+  } "; need .
+:unit (
+  "enum eat ? enum . ;
+  "static eat _ "extern eat !e "typedef eat !a
+  spec checktype !b "; eat ? . ;
+  1 !m { m ?
+    b stars !t id !n
+    "( eat ? n t func . ;
+    t bound !t
+    a ? n 1 t 0 bind _
+    \ e 0 = ?
+      "= eat ?
+        K 3 = ? T literal next \ constant ; B 1048576 + D + !
+        n 4 t 6291456 D + bind _ D 8 + align !D D 1048568 > ? limit ;
+      \
+        n 4 t 7340032 G + bind _ G t @ align + !G G 48000000 > ? limit ;
+      ;
+    ; ;
+    ", eat !m
+  } "; need .
+:readall (
+  8388608 !P P !p
+  { 1 ? 9437184 p - p 0 0 $ !n n 0 < ? 1 stop ;
+    n 0 = ? p !Z . ; p n + !p p 9437184 = ? limit ;
+  } .
+:writeall (
+  2097152 !n B !p { n ? n p 1 1 $ !r r 1 < ? 1 stop ; n r - !n p r + !p } .
+:compile (
+  readall 20971520 !H
+  8 0 0 type !I 8 0 1 type !U 1 0 1 type !Y
+  16777216 !B B !C
+  # ELF header: 1 MiB RX, 1 MiB file-backed RW followed by zero storage.
+  "7f454c4602010100000000000000000002003e0001000000b000400000000000400000000000000000000000 hex
+  "0000000000000000400038000200000000000000010000000500000000000000000000000000400000000000 hex
+  "0000400000000000000010000000000000001000000000000010000000000000010000000600000000001000 hex
+  "0000000000006000000000000000600000000000000010000000000000000003000000000010000000000000 hex
+  "488b3c24488d742408e8 hex slot !a "89c7b83c0000000f05 hex
+  next { T , ? unit }
+  "main find checktype val !p p check p a - 4 - a ]
+  N !s { s ? s 40 + @ ? fail ; s @ !s }
+  writeall .
+
