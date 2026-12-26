@@ -314,6 +314,7 @@ int lex_next(Token *t) {
     }
     bump();
     if (two) bump();
+    if ((c == '<' || c == '>') && c1 == c && peek(0) == '=') bump();
     t->kind = L_PUNCT;
     t->len = (int)(src_pos - from);
     t->text = slice(from, src_pos);
