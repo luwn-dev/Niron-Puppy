@@ -1,24 +1,6 @@
-# Puppy Core — freestanding C subset compiler (v0.1)
+# Puppy Core — freestanding C subset compiler
 
-Apache-2.0 (Niron-Puppy). Puppy Core is the self-hosting compiler that Puppy
-Seed will build. It compiles a defined C subset directly to a static ELF64
-executable for Linux x86-64 (SysV AMD64 ABI), without libc, without an
-external assembler or linker, and without a heap: every allocation goes
-through fixed arenas.
-
-## Status
-
-- Development profile: build with the system C compiler, run the two dev
-tests (`exit42`, `arith`); both must exit 42.
-- Bootstrap profile: `scripts/concat-core.sh` produces one translation unit
-  that Puppy Seed will compile. Seed itself is the next milestone (written in
-  the Genesis NAS language and assembled by the existing G0/NAS chain).
-- Not implemented yet (explicitly rejected with a diagnostic): preprocessor,
-  `switch`/`goto`, compound assignment, postfix `++`/`--`, function pointers,
-  floating point, variadic functions, bitfields, VLA, struct assignment and
-  struct/array initializers with braces, `sizeof(expression)` (only
-  `sizeof(type)`), bare `struct T { ... };` declarations without a declarator,
-  more than 6 call arguments, nested declarators, position-independent code.
+[Native bootstrap and limitations](NATIVE.md) · [Dialect goals](DIALECT_C90_C99LITE.md)
 
 ## Source layout
 
@@ -42,8 +24,8 @@ tests (`exit42`, `arith`); both must exit 42.
 - Diagnostics: `E-C-SYNTAX`, `E-C-TYPE`, `E-C-MACRO`, `E-C-VLA`,
   `E-C-UNSUPPORTED`, `E-C-ABI`, `E-C-RELOC`, `E-C-LIMIT`, `E-C-IO`.
 - Static budgets: input 1 MiB, tokens 1 MiB, symbols/types/strings 256 KiB
-  each, macro/reloc 64 KiB, output 8 MiB; 512 symbols, 256 locals,
-  4096 fixups, 4096 labels, 128 tags/typedefs, 256 enum constants.
+  each, macro/reloc 64 KiB, output 8 MiB; 1024 symbols, 512 locals,
+  32768 fixups, 32768 labels, 256 tags/typedefs, 512 enum constants.
 - Output image: fixed base `0x400000`, executable is non-PIE with an entry
   stub (`call main; mov edi,eax; mov eax,60; syscall`). A documented
   fixed-base exception to the PIE/ASLR default; PIE is a later milestone.
@@ -58,27 +40,20 @@ sh tests/core/run.sh
 sh scripts/concat-core.sh        # single TU for the Seed profile
 ```
 
-## Subset supported by v0.1
+## Selected supported constructs
 
 - Types: `void`, `char`/`short`/`int`/`long` with `signed`/`unsigned`,
   pointers, arrays of known size, `struct`/`union` (tagged), `enum`, `typedef`.
 - Declarations: globals with constant initializers (integers, `char *s = "..."`),
   function prototypes and definitions, locals with scalar initializers,
   `static`/`extern`/`const`/`register`/`inline` accepted and ignored.
-- Statements: block, `if`/`else`, `while`, `for`, `do`-less loops, `return`,
+- Statements: block, `if`/`else`, `while`, `for`, `do while`, `switch` (literal and enum cases), `goto`, `return`,
   `break`, `continue`, expression statements.
 - Expressions: full integer priority (assignment, `?:`, `||`, `&&`, bitwise,
   equality, relational, shifts, `+ - * / %`), unary `- + ! ~ * & ++ --`
-  (prefix), `sizeof(type)`, casts, calls (up to 6 args), subscript, `.`/`->`,
-  string and character literals, integer literals (decimal/hex).
+  (prefix and selected postfix lvalues), compound updates, `sizeof(type)`, `sizeof(expression)`, casts, calls (up to 6 args), subscript, `.`/`->`,
+  string and character literals, integer literals (decimal/octal/hex).
 - Builtin: `long puppy_syscall(long n, long a, long b, long c)` lowered to
   `syscall` with the Linux register order.
 
-## Next milestones
-
-1. Puppy Seed in the Genesis NAS language: compiles Core from the single
-   concatenated TU; verifies `cmp` against the dev-built image hash.
-2. Core self-hosting: fixpoint build (`cmp` stage B vs stage C) and
-   repeatability across directories.
-3. Preprocessor, `switch`/`goto`, compound assignment, function pointers,
-   variadic calls, initializers, then Puppy Extended/Bridge for TCC.
+See the [remaining work](ROADMAP_TO_GCC.md) before targeting hosted C sources.
