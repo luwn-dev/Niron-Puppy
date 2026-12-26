@@ -1,0 +1,438 @@
+# Rung, a two-pass native translator for the Puppy bootstrap. Apache-2.0
+# ELF64 RX file page, anonymous RW arena. No external ELF wrapper.
+7f 45 4c 46 02 01 01 00
+00 00 00 00 00 00 00 00
+02 00 3e 00 01 00 00 00
+b0 00 40 00 00 00 00 00
+40 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+00 00 00 00 40 00 38 00
+02 00 00 00 00 00 00 00
+01 00 00 00 05 00 00 00
+00 00 00 00 00 00 00 00
+00 00 40 00 00 00 00 00
+00 00 40 00 00 00 00 00
+00 10 00 00 00 00 00 00
+00 10 00 00 00 00 00 00
+00 10 00 00 00 00 00 00
+01 00 00 00 06 00 00 00
+00 00 00 00 00 00 00 00
+00 00 60 00 00 00 00 00
+00 00 60 00 00 00 00 00
+00 00 00 00 00 00 00 00
+00 00 40 00 00 00 00 00
+00 10 00 00 00 00 00 00
+# Read a bounded token stream at 0x600000. Leave room for sentinel.
+x64.movi:r9,0000000000600000
+:read
+x64.xor:r0,r0
+x64.xor:r7,r7
+x64.mov:r6,r9
+x64.movi:r2,0000000000700000
+x64.sub:r2,r9
+syscall
+48 85 C0
+jl:io
+je:start
+x64.add:r9,r0
+49 81 F9 00 00 70 00
+jae:limit
+jmp:read
+:start
+x64.xor:r11,r11
+x64.movi:r10,0000000000800000
+:pass
+x64.movi:r8,0000000000600000
+x64.movi:r14,0000000000900000
+x64.movi:r7,0000000000700000
+# Copy the ELF header, enlarge RX to 1 MiB and RW to 64 MiB.
+x64.movi:r6,0000000000400000
+B9 B0 00 00 00 F3 A4
+C7 47 B0 00 00 10 00
+C7 47 B8 00 00 10 00
+C7 47 F0 00 00 00 04
+# Generated code: globals in RBX, return frames in RBP.
+48 B8 BB 00 00 60 00 BD 00 00
+48 AB
+66 B8 61 00 66 AB
+:next
+48 81 FF 00 FF 7F 00
+jae:limit
+4D 39 C8
+jae:done
+41 80 38 20
+ja:token
+49 FF C0
+jmp:next
+:token
+4D 89 C4
+:scan
+49 FF C0
+41 80 38 20
+ja:scan
+4D 89 C5
+4D 29 E5
+49 81 FD C8 00 00 00
+ja:limit
+41 0F B6 04 24
+3C 23
+je:comment
+3C 3A
+je:def
+3C 22
+je:string
+3C 27
+je:char
+3C 30
+jb:other
+3C 39
+ja:other
+# decimal constant
+31 C0
+49 83 FD 12
+ja:limit
+:number
+41 0F B6 0C 24
+83 E9 30
+83 F9 09
+ja:bad
+48 6B C0 0A
+48 01 C8
+49 FF C4
+4D 39 C4
+jb:number
+jmp:imm
+:char
+49 83 FD 02
+jne:bad
+41 0F B6 44 24 01
+:imm
+66 C7 07 48 B8
+48 89 47 02
+C6 47 0A 50
+48 83 C7 0B
+jmp:next
+:string
+49 81 FD C8 00 00 00
+ja:limit
+# call over inline NUL-terminated text, leaving address on stack
+B0 E8 AA
+44 89 E8 AB
+49 8D 74 24 01
+4C 89 E9 48 FF C9 F3 A4
+31 C0 AA
+jmp:next
+:comment
+4D 39 C8
+jae:done
+49 FF C0
+41 80 78 FF 0A
+jne:comment
+jmp:next
+:def
+4D 85 DB
+jne:next
+49 81 FA 00 FF 8F 00
+jae:limit
+49 FF C4 49 FF CD
+4D 89 22
+4D 89 6A 08
+49 89 7A 10
+49 83 C2 18
+jmp:next
+:other
+49 83 FD 01
+je:single
+3C 21
+je:store
+# Names longer than one byte are calls. Resolve on second pass.
+B0 E8 AA
+4D 85 DB
+je:blank
+x64.movi:r3,0000000000800000
+:find
+4C 39 D3
+jae:bad
+4C 39 6B 08
+jne:more
+57
+48 8B 3B
+4C 89 E6 4C 89 E9 F3 A6
+5F
+je:found
+:more
+48 83 C3 18
+jmp:find
+:found
+48 8B 43 10 48 29 F8 48 83 E8 04
+:blank
+AB
+jmp:next
+:store
+49 83 FD 02
+jne:bad
+41 0F B6 44 24 01
+B1 8F
+jmp:var
+:single
+3C 2b
+je:op0
+3C 2d
+je:op1
+3C 2a
+je:op2
+3C 2f
+je:op3
+3C 25
+je:op4
+3C 26
+je:op5
+3C 7c
+je:op6
+3C 5e
+je:op7
+3C 3c
+je:op8
+3C 3e
+je:op9
+3C 3d
+je:op10
+3C 40
+je:op11
+3C 21
+je:op12
+3C 2c
+je:op13
+3C 7e
+je:op14
+3C 5d
+je:op15
+3C 5b
+je:op16
+3C 24
+je:op17
+3C 28
+je:op18
+3C 2e
+je:op19
+3C 5f
+je:op20
+3C 3f
+je:cond
+3C 3b
+je:end
+3C 7b
+je:loop
+3C 7d
+je:repeat
+3C 5c
+je:else
+B1 FF
+B2 30
+jmp:var2
+:var
+30 D2
+:var2
+80 CA 83
+3C 61
+jb:global
+80 C2 02
+2C 20
+:global
+2C 41
+3C 19
+ja:bad
+FF C0 C1 E0 03
+88 0F 88 57 01 89 47 02
+48 83 C7 06
+jmp:next
+:cond
+48 B8 58 48 85 C0 0F 84 00 00
+48 89 07 48 83 C7 06
+49 89 3E 48 83 C7 04
+jmp:deeper
+:loop
+49 89 3E
+:deeper
+49 83 C6 08
+49 81 FE 00 FF 9F 00
+jae:limit
+jmp:next
+:else
+call:popfix
+B0 E9 AA
+49 89 3E 49 83 C6 08
+48 83 C7 04
+jmp:patch
+:repeat
+call:popfix
+49 81 FE 00 00 90 00
+jbe:bad
+49 83 EE 08
+B0 E9 AA
+49 8B 06 48 29 F8 48 83 E8 04 AB
+jmp:patch
+:end
+call:popfix
+:patch
+48 89 F8 48 29 F0 48 83 E8 04
+89 06
+jmp:next
+:popfix
+49 81 FE 00 00 90 00
+jbe:bad
+49 83 EE 08
+49 8B 36
+C3
+# + emits 59 58 48 01 C8 50
+:op0
+48 B8 59 58 48 01 C8 50 00 00
+48 89 07 48 83 C7 06
+jmp:next
+# - emits 59 58 48 29 C8 50
+:op1
+48 B8 59 58 48 29 C8 50 00 00
+48 89 07 48 83 C7 06
+jmp:next
+# * emits 59 58 48 0F AF C1 50
+:op2
+48 B8 59 58 48 0F AF C1 50 00
+48 89 07 48 83 C7 07
+jmp:next
+# / emits 59 58 48 99 48 F7 F9 50
+:op3
+48 B8 59 58 48 99 48 F7 F9 50
+48 89 07 48 83 C7 08
+jmp:next
+# % emits 59 58 48 99 48 F7 F9 52
+:op4
+48 B8 59 58 48 99 48 F7 F9 52
+48 89 07 48 83 C7 08
+jmp:next
+# & emits 59 58 48 21 C8 50
+:op5
+48 B8 59 58 48 21 C8 50 00 00
+48 89 07 48 83 C7 06
+jmp:next
+# | emits 59 58 48 09 C8 50
+:op6
+48 B8 59 58 48 09 C8 50 00 00
+48 89 07 48 83 C7 06
+jmp:next
+# ^ emits 59 58 48 31 C8 50
+:op7
+48 B8 59 58 48 31 C8 50 00 00
+48 89 07 48 83 C7 06
+jmp:next
+# < emits 59 58 48 39 C8 0F 9C C0 0F B6 C0 50
+:op8
+48 B8 59 58 48 39 C8 0F 9C C0
+48 89 07 48 83 C7 08
+48 B8 0F B6 C0 50 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# > emits 59 58 48 39 C8 0F 9F C0 0F B6 C0 50
+:op9
+48 B8 59 58 48 39 C8 0F 9F C0
+48 89 07 48 83 C7 08
+48 B8 0F B6 C0 50 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# = emits 59 58 48 39 C8 0F 94 C0 0F B6 C0 50
+:op10
+48 B8 59 58 48 39 C8 0F 94 C0
+48 89 07 48 83 C7 08
+48 B8 0F B6 C0 50 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# @ emits 58 FF 30
+:op11
+48 B8 58 FF 30 00 00 00 00 00
+48 89 07 48 83 C7 03
+jmp:next
+# ! emits 59 58 48 89 01
+:op12
+48 B8 59 58 48 89 01 00 00 00
+48 89 07 48 83 C7 05
+jmp:next
+# , emits 58 0F B6 00 50
+:op13
+48 B8 58 0F B6 00 50 00 00 00
+48 89 07 48 83 C7 05
+jmp:next
+# ~ emits 59 58 88 01
+:op14
+48 B8 59 58 88 01 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# ] emits 59 58 89 01
+:op15
+48 B8 59 58 89 01 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# [ emits 58 8B 00 50
+:op16
+48 B8 58 8B 00 50 00 00 00 00
+48 89 07 48 83 C7 04
+jmp:next
+# $ emits 58 5F 5E 5A 0F 05 50
+:op17
+48 B8 58 5F 5E 5A 0F 05 50 00
+48 89 07 48 83 C7 07
+jmp:next
+# ( reserves a 256-byte frame, exit 3 before reaching Pilot input at 8 MiB.
+:op18
+48 B8 48 81 C5 00 01 00 00 8F
+48 89 07 48 83 C7 08
+48 B8 45 00 48 81 FD 00 FF 7F
+48 89 07 48 83 C7 08
+48 B8 00 72 0C BF 03 00 00 00
+48 89 07 48 83 C7 08
+48 B8 B8 3C 00 00 00 0F 05 00
+48 89 07 48 83 C7 07
+jmp:next
+# . emits FF 75 00 48 81 ED 00 01 00 00 C3
+:op19
+48 B8 FF 75 00 48 81 ED 00 01
+48 89 07 48 83 C7 08
+48 B8 00 00 C3 00 00 00 00 00
+48 89 07 48 83 C7 03
+jmp:next
+# _ emits 58
+:op20
+48 B8 58 00 00 00 00 00 00 00
+48 89 07 48 83 C7 01
+jmp:next
+:done
+49 81 FE 00 00 90 00
+jne:bad
+49 FF C3
+49 83 FB 01
+je:pass
+# Clear trailing bytes before writing fixed-size RX segment.
+48 89 F9
+48 F7 D9
+48 81 C1 00 00 80 00
+31 C0 F3 AA
+BE 00 00 70 00 BA 00 00 10 00
+:write
+B8 01 00 00 00 BF 01 00 00 00
+syscall
+48 85 C0
+jle:io
+48 01 C6 48 29 C2
+jne:write
+31 FF
+jmp:exit
+:bad
+BF 02 00 00 00
+jmp:exit
+:limit
+BF 03 00 00 00
+jmp:exit
+:io
+BF 01 00 00 00
+:exit
+B8 3C 00 00 00
+syscall
+
