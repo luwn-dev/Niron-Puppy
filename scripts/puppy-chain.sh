@@ -330,6 +330,12 @@ case "$what" in
     stage_chain
     stage_seed
     stage_selfhost
+    # Compare independently produced compiler images on every complete run.
+    root=$(mktemp -d build/native.XXXXXX)
+    sh scripts/native-core.sh build/chain/g0 "$root/run"
+    cmp build/core-c "$root/run/core-d"
+    ${CC:-cc} -std=c90 -pedantic-errors -ffreestanding -fsyntax-only "$root/run/core.c" bridge/pp.c
+    say native "host and G0 paths agree; freestanding C90 source check passed"
     ;;
   *)
     echo "usage: $0 [build|test|single|chain|seed|selfhost|all]"
