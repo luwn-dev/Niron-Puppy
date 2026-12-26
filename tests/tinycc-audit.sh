@@ -11,6 +11,10 @@ gcc -std=c90 -O0 -ffreestanding -Wall -Wextra -pedantic-errors -o "$t/emit" \
 gcc -E -P -undef -nostdinc -I"$d/headers" "$d/src/tcc.c" > "$t/reference.i"
 "$t/emit" < "$t/reference.i" > "$t/reference.s"
 cmp "$t/reference.s" "$d/tinycc.s"
+gcc -std=c90 -O0 -ffreestanding -Wall -Wextra -pedantic-errors -o "$t/image" \
+    bridge/tinycc/image.c puppy/runtime/sys_linux_x86_64.S
+"$t/image" < "$t/reference.s" > "$t/reference.elf"
+cmp "$t/reference.elf" "$d/tcc-a"
 # Use the same feature flags and source name for __FILE__ and __BASE_FILE__.
 gcc -std=gnu99 -O0 -w -fpermissive -fno-omit-frame-pointer \
     -I"$d/tests/fixture" -I"$d/src" -o "$t/ref" "$d/src/tests/tcctest.c" -lm
@@ -21,4 +25,4 @@ gcc -std=gnu99 -O0 -w -I"$d/src" -no-pie "$d/src/tests/abitest.c" \
     "$d/tests/libtcc.o" "$d/d/libtcc1.a" -ldl -lm -o "$t/abi"
 "$t/abi" -B"$d/d" > "$t/abi.log" 2>&1
 cmp "$t/abi.log" "$d/tests/abi.log"
-echo "Matched generated assembly, tcctest output and host ABI harness"
+echo "Matched generated assembly and ELF, tcctest output and host ABI harness"

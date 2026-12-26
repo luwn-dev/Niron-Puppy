@@ -27,6 +27,26 @@ if [ -c /dev/full ]; then
     echo 'int x;' > "$t/valid.c"
     check_emit_status 1 < "$t/valid.c" > /dev/full
 fi
+# Exercise the ELF writer independently with this assembly profile.
+printf '%s\n' '.text' 'main:' 'mov eax,42' 'ret' > "$t/exit.s"
+"$d/image" < "$t/exit.s" > "$t/exit"
+chmod +x "$t/exit"
+expect42 "$t/exit"
+reject_image() {
+    rc=0
+    "$d/image" > "$t/reject.elf" 2> "$t/image.log" || rc=$?
+    [ "$rc" = "$1" ] && [ ! -s "$t/reject.elf" ] || exit 1
+}
+printf 'main:\njmp .missing\n' | reject_image 2
+printf 'main:\nmain:\n' | reject_image 2
+printf 'main:\nunknown rax,rax\n' | reject_image 2
+printf 'main:\n.zero 9999999\n' | reject_image 3
+printf 'main:\n.byte 256\n' | reject_image 3
+if [ -c /dev/full ]; then
+    rc=0
+    "$d/image" < "$t/exit.s" > /dev/full 2> "$t/image.log" || rc=$?
+    [ "$rc" = 1 ]
+fi
 "$d/driver" -v > "$t/version" 2>&1
 grep -q 'tcc version 0\.9\.27' "$t/version"
 # Exercise separate compilation, static archive lookup and external calls.

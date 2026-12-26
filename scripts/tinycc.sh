@@ -41,9 +41,9 @@ pp=$d/native/pp
 "$cc" -o "$d/emit" bridge/tinycc/emit.c
 "$pp" -I "$inc" "$src/tcc.c" > "$d/tinycc.i"
 "$d/emit" < "$d/tinycc.i" > "$d/tinycc.s"
-as --64 -o "$d/tinycc.o" "$d/tinycc.s"
-ld -z noexecstack -o "$d/tcc-a" -dynamic-linker "$loader" \
-   "$crt/crt1.o" "$crt/crti.o" "$d/tinycc.o" -lc -lm -ldl "$crt/crtn.o"
+"$cc" -o "$d/image" bridge/tinycc/image.c
+"$d/image" < "$d/tinycc.s" > "$d/tcc-a"
+chmod +x "$d/tcc-a"
 "$d/tcc-a" -v
 # Use invariant input names in ELF file symbols and archive members.
 (
