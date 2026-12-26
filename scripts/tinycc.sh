@@ -73,13 +73,19 @@ echo 'TinyCC B/C/D: identical compiler binaries, objects and runtime archives'
 cat "$d/SHA256SUMS"
 cp -R "$src/include" "$d/d/include"
 cp "$src/tcclib.h" "$d/d/include/"
-sh tests/tinycc.sh "$d"
 # Relocatable driver inside the generated tree. Keep upstream source and COPYING.
-cat > "$d/tcc" <<'DRIVER'
+cat > "$d/driver" <<'DRIVER'
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+# TinyCC 0.9.27 requires its tool selector before any -B option.
+case ${1-} in
+    -v|-vv) if [ "$#" = 1 ]; then exec "$root/d/tcc" "$@"; fi ;;
+    -ar|-print-search-dirs) exec "$root/d/tcc" "$@" ;;
+esac
 exec "$root/d/tcc" -B"$root/d" "$@"
 DRIVER
-chmod +x "$d/tcc"
+chmod +x "$d/driver"
+sh tests/tinycc.sh "$d"
+cp "$d/driver" "$d/tcc"
 echo "Ready: $d/tcc"
