@@ -23,7 +23,13 @@ trap 'rm -rf -- "$staging"' EXIT
 trap 'exit 1' HUP INT TERM
 cd -- "$staging"
 
-"$seed" < "$genesis/genesis/seed/x86_64-linux.hex" > g0
+# Puppy adaptation. Preserve the old Genesis smoke input for older callers.
+case $(wc -c < "$seed") in
+    250) source_hex=$genesis/genesis/seed/x86_64-linux.hex ;;
+    242) source_hex=$genesis/genesis/seed/experimental/x86_64-linux.hex ;;
+    *) echo "Expected a 242 or 250 byte G0" >&2; exit 2 ;;
+esac
+"$seed" < "$source_hex" > g0
 cmp -- "$seed" g0
 "$seed" < "$genesis/unified/x86_64-linux.hex" > nas
 chmod +x nas

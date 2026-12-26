@@ -75,9 +75,9 @@ stage_chain() {
     return 0
   fi
   mkdir -p build/chain
-  python3 -c "from pathlib import Path; Path('build/chain/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/x86_64-linux.hex').read_text()))"
+  python3 -c "from pathlib import Path; Path('build/chain/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/experimental/x86_64-linux.hex').read_text()))"
   chmod +x build/chain/g0
-  ./build/chain/g0 < vendor/genesis/genesis/seed/x86_64-linux.hex > build/chain/g0.rebuilt
+  ./build/chain/g0 < vendor/genesis/genesis/seed/experimental/x86_64-linux.hex > build/chain/g0.rebuilt
   cmp build/chain/g0 build/chain/g0.rebuilt
   say chain "G0 self-reproduction ok"
   ./build/chain/g0 < vendor/genesis/unified/x86_64-linux.hex > build/chain/nas

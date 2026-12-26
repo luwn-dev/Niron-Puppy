@@ -1,79 +1,95 @@
-# Genesis profiles in Puppy
+# G0 and NAS profiles in Puppy
 
-## Recommended community layout
+The default Linux x86-64 path is **242-byte strict G0 → 3536-byte
+Unified NAS → Rung**. The first two files total 3778 bytes. Only G0
+is supplied as an executable. The [pinned seed](../vendor/genesis/genesis/seed/experimental/x86_64-linux.hex)
+has SHA-256 `2f2484bde71ca3177871113c52011bd04924498a743ab60eb006954e08dcf7b1`
+after decoding. Genesis still calls its 250-byte file canonical.
+The [220-byte trial](GENESIS_PROPOSALS.md) has decoded SHA-256
+`6860b03081ae149f8fdf47935acb3572dbf2176050627f9a18fcb6e5515ecdc0`.
 
-Keep the standard **250-byte G0 and 3,536-byte Unified NAS** on the
-default Linux x86-64 path. The pair totals 3,786 executable bytes before
-Rung. This is a size measurement of two files. The initial trusted binary
-is just G0, assuming its independently checked materialization.
+### Reproduce
 
-Keep four standalone NAS tools for tracing, teaching and embedding.
-The same input and output contracts are also available as modes 0–3
-of Unified. Mode a composes them without four executable files.
-The build should never require both variants in sequence.
-
-## Reproduce the audit
-
-Run `python3 tests/profiles.py build/g0` from the repository root.
-This is a development check with Python and a temporary directory that
-allows execution. Each native executable comes from pinned Genesis HEX.
-The test records its size and SHA-256, compares intermediate output for
-Rung and memory42, and checks the final bytes against Unified mode a.
-
-| Linux x86-64 profile | Bytes | Use |
-| --- | ---: | --- |
-| Canonical G0 | 250 | Normal grammar, default |
-| Experimental compact | 242 | Same grammar on the tested inputs, saves 8 bytes |
-| Experimental HEX + LF | 222 | Dense hex digits and LF only |
-| Fast / SIMD | 319 / 628 | Optional materialization tools |
-| NAS0, 1, 2, 3 | 827 + 1,344 + 1,443 + 1,213 = 4,827 | Standalone filters |
-| Archived compact NAS0–3 | 805 + 1,335 + 1,382 + 1,179 = 4,701 | Reference for size |
-| Unified NAS | 3,536 | Five modes, default |
-| F1-C / F2-Sparse / U0 | 3,636 / 3,842 / 3,913 | Experimental text pipelines |
-| U1 | 861 | Typed records to raw code, requires a producer |
-
-The 4,701-byte figure in the Unified notes uses the archived optimized
-files. Unified saves 1,165 bytes against that set and 1,291 against the
-four current standalone files. No speed ranking follows from these sizes.
-The tests compare each of F1-C, F2 and U0 with Unified on two inputs.
-U1 emitted the expected RET bytes for x86-64 and AArch64 from Linux
-x86-64 and rejected a truncated record. The AArch64 result checks encoding
-only. U1 has no textual symbol resolver or ELF driver. Count the producer,
-symbol processing and link steps when evaluating it for a compiler.
-
-## Optional initial seeds
-
-The default path is unchanged. For an experiment, provide an independently
-materialized executable matching the chosen file in
-[vendor/genesis/genesis/seed/experimental](../vendor/genesis/genesis/seed/experimental).
-The following examples derive candidates from a trusted G0 for comparison.
+From a trusted checkout, prepare build/g0 per the [README](../README.md).
+Developer tools below are outside the bootstrap.
 
 ```sh
-seed=vendor/genesis/genesis/seed/experimental
-build/g0 < "$seed/x86_64-linux.hex" > build/g0-242
-build/g0 < "$seed/hex-lf-x86_64-linux.hex" > build/g0-222
-chmod +x build/g0-242 build/g0-222
-PUPPY_G0_PROFILE=compact sh scripts/tinycc.sh build/g0-242 ../tinycc-0.9.27 build/tcc242
-PUPPY_G0_PROFILE=hex-lf sh scripts/tinycc.sh build/g0-222 ../tinycc-0.9.27 build/tcc222
-cmp build/tcc242/SHA256SUMS build/tcc222/SHA256SUMS
+python3 tests/profiles.py build/g0
+python3 tests/g0.py                      # GNU as and objcopy
+python3 tests/g0-io.py                   # optional Python unicorn 2
+python3 tests/g0.py --arm qemu-aarch64   # GNU aarch64-linux-gnu-binutils
+taskset -c 2 python3 tests/profile-bench.py  # choose an available CPU
+build/g0 < bootstrap/g0.hex > build/g0-trial
+chmod +x build/g0-trial
+PUPPY_G0_PROFILE=trial sh scripts/native-core.sh build/g0-trial build/test-trial
+python3 tests/padding.py build/test-trial
 ```
 
-The 242-byte candidate agreed with G0 on 1,280 contextual byte cases.
-The 222-byte version rejects spaces, comments and CR. Its optional path
-uses tr to remove ASCII spaces from the pinned NAS dump. That format
-conversion is an additional dependency. Both experimental routes matched
-the default Core D, TinyCC A and final TinyCC hashes on the tested machine.
-Only the default path was exercised through GCC.
+The driver accepts existing 250-byte callers and checks the regenerated
+file with cmp. Explicit canonical still selects Genesis 250, compact
+selects 242. The hex-lf driver path was retired. Its archived 222-byte
+input loses comments, CR and spaces and is larger than the strict trial.
+For the full [GCC build](GCC.md) use the same trial variable and binary
+and a fresh output directory. In three builds with 250, 242 and 220,
+Core D matched byte for byte and the TinyCC, GCC and musl SHA256SUMS
+files matched. Static Core reproduced the bridge and TinyCC A on Debian
+amd64. Host inputs and the mixed-ABI limitation still apply.
 
-## Branch review
+### Checks and measurements
 
-Puppy's bootstrap/import-seed is an ancestor of main. Genesis
-research/bootstrap-compact-audit is also behind its main. The compact
-seed candidates and NAS experiments are already present in the pinned
-snapshot. The older feature branches for Windows NAS and P0–P2 contain
-no additional executable HEX or assembly sources absent from Genesis main
-by blob comparison. The U1 branch has older generator and test variants.
-See [archived trials](../vendor/genesis/archive/research/README.md)
-and [typed fusion](../vendor/genesis/fusion/typed/README.md).
-Keep the 344-byte AArch64 seed candidate for native platform testing.
-No imported objects or release pins were changed.
+11,057 native cases per x64 seed (250, 242, 220, Fast and SIMD) against
+an independent parser, including all 34 × 256 grammar transitions with
+a probing suffix. Also checked assembly against HEX, self-reproduction
+and bad descriptors. The three scalar unbuffered seeds each passed 21
+simulated syscall cases, including interrupted I/O and zero write.
+The ARM 376 and 344 byte seeds passed 1419 cases each under QEMU plus
+assembly, self and I/O checks. Prefer 344 for native testing.
+
+Medians in milliseconds on one Xeon Platinum 8573C logical CPU. Includes
+process startup, pipe transfers and Python orchestration. Shuffled order,
+one warmup, output checked. No universal speed ranking.
+
+| Decoded size and format | 242 | Fast 319 | SIMD 628 | Samples |
+|---|---:|---:|---:|---:|
+| 128 KiB dense | 162.73 | 3.93 | 0.84 | 9 |
+| 128 KiB spaces | 208.47 | 4.36 | 4.97 | 9 |
+| 128 KiB comments | 223.63 | 4.53 | 5.09 | 9 |
+| 2 MiB dense | — | 36.70 | 6.68 | 15 |
+| 2 MiB spaces | — | 44.68 | 50.95 | 15 |
+
+Keep Fast for formatted bulk files and SIMD for large dense HEX.
+Neither is required for a single small NAS image.
+
+| Text assembler, 41 samples | Bytes | Rung | Raw HEX | Mixed | Jumps |
+|---|---:|---:|---:|---:|---:|
+| Unified | 3536 | 1.64 | 4.40 | 3.03 | 2.10 |
+| F1-C, packed mnemonic lengths and binary records | 3636 | 1.47 | 2.09 | 1.69 | 2.09 |
+| F2, raw bytes and sparse marker events | 3842 | 1.47 | 1.96 | 1.63 | 2.06 |
+| U0, tagged generated byte groups | 3913 | 1.45 | 2.10 | 1.53 | 2.02 |
+| Four processes, sequential capture | 4827 | 5.68 | 8.34 | 7.31 | 6.41 |
+| Archived compact set | 4701 | 5.65 | 9.05 | 7.33 | 6.58 |
+
+Unified mode a composes NAS3 memory operands, NAS2 registers/constants,
+NAS1 names/mnemonics and NAS0 numeric labels/fixups. Modes 0–3 retain
+each interface. Keep standalone sources as independent tests and teaching
+examples. F1-C and U0 are useful references. F2 did not justify another
+product on these inputs. The 861-byte U1 encoder took 0.815 ms against
+2.003 ms for Unified on 1400 adds. U1 started with prepared 16-byte
+binary records and has no text parser or labels. It also handled 1 MiB
+output. Its Windows PE candidate reduces padding from a 5120-byte file
+to 2048 bytes with matching loaded section contents. Native Windows
+testing remains open.
+
+P0 scans names directly. P2 constructs a sorted index for P1. At 8 names
+P0 took 1.28 ms versus 2.57 ms for P2 plus P1. At 1024 names the same
+comparison was 815.23 versus 47.60 ms (seven samples). Keep P0 as a small
+reference. L1 places modules and L0 patches references. Neither is needed
+for the current C bootstrap.
+
+### Branches
+
+Puppy bootstrap/import-seed and Genesis research/bootstrap-compact-audit
+were already covered by their respective main branches at review.
+The Windows NAS and P0–P2 branches added no unique assembly or HEX files
+relative to Genesis main. U1 has older generator/test variants. Keep
+the [archive](../vendor/genesis/archive/research/README.md) with its pin.

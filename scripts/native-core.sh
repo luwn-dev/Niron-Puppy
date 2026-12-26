@@ -12,16 +12,19 @@ mkdir "$d"
 gen=vendor/genesis
 seed=$gen/genesis/seed
 nashex=$gen/unified/x86_64-linux.hex
-case ${PUPPY_G0_PROFILE:-canonical} in
+# Default materialization is the strict 242-byte candidate in pinned Genesis.
+# Accept the previous strict pin for existing callers. Always compare bytes.
+case ${PUPPY_G0_PROFILE:-auto} in
+  auto)
+    case $(wc -c < "$g0") in
+      250) self=$seed/x86_64-linux.hex ;;
+      242) self=$seed/experimental/x86_64-linux.hex ;;
+      *) echo "Expected a 242 or 250 byte G0" >&2; exit 2 ;;
+    esac ;;
   canonical) self=$seed/x86_64-linux.hex ;;
   compact) self=$seed/experimental/x86_64-linux.hex ;;
-  hex-lf)
-    self=$seed/experimental/hex-lf-x86_64-linux.hex
-    # This profile rejects spaces and comments. Only normalize the
-    # spaces in the pinned NAS dump. NAS still verifies its own image.
-    tr -d ' ' < "$nashex" > "$d/nas.hex"
-    nashex=$d/nas.hex ;;
-  *) echo 'Unknown PUPPY_G0_PROFILE' >&2; exit 2 ;;
+  trial) self=bootstrap/g0.hex ;;
+  *) echo 'Unknown or retired PUPPY_G0_PROFILE' >&2; exit 2 ;;
 esac
 "$g0" < "$self" > "$d/g0"
 cmp "$g0" "$d/g0"

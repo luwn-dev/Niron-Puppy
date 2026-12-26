@@ -1,88 +1,71 @@
-# Genesis G0 and NAS: improvement assessment
+# Small strict G0 and compact stage images
 
-Status: analysis only. `vendor/genesis/` is a pinned snapshot (Genesis
-`92e2b2c3`); nothing in it is modified. Per AGENTS.md, missing instructions are
-proposed as Puppy-owned extensions, not by editing the imported sources.
+Puppy now selects the **242-byte** strict seed in pinned Genesis. Genesis
+itself still designates the 250-byte file as canonical. No snapshot edits.
+Compare [audit and measurements](PROFILES.md).
 
-## G0 — the 250-byte x86-64 seed
+## G0 on Linux x86-64
 
-Observed from `vendor/genesis/genesis/seed/x86_64-linux.S/.hex`:
+One RX segment, 64-byte ELF header plus a 56-byte program header,
+entry at offset 120. Preserve mixed-case hex, spaces and 09 through 0d,
+comments from # through LF, split pairs across whitespace and comments,
+the valid prefix before an error, EINTR retries and statuses 0/1/2.
+With this layout a 236-byte goal allows 116 bytes of code. The Puppy
+[trial](../bootstrap/g0.S) uses **100**, so 236 cannot be a lower bound.
 
-- ELF64, one RX `PT_LOAD`, `p_filesz` = 0xfa (250 bytes), entry `0x400078`,
-  code starts right after the 120-byte ELF+program header.
-- Streaming grammar: two hex digits per byte, whitespace 09–0D and 20,
-  `#` comment until LF, case-insensitive hex, exit 0/1/2.
-- State lives in registers; the 1-byte buffer is the stack slot from
-  `push rax`; persistent stack reservation is 8 bytes.
-- **Every input byte costs one `read(0, …, 1)` and every output byte one
-  `write(1, …, 1)` syscall.** That is the main cost: a 500 KiB `.nas0` file is
-  roughly a million syscalls.
+| Offset range, end excluded | Work | Bytes |
+|---|---|---:|
+| 0..120 | ELF and program headers | 120 |
+| 120..127 | Set byte slot, transfer length and empty nibble | 7 |
+| 127..129 | Clear comment state | 2 |
+| 129..159 | Select read, shared syscall, retry, EOF and exits | 30 |
+| 159..204 | Distinguish read/write success and classify input | 45 |
+| 204..220 | Save or pair digit and request write | 16 |
 
-What already exists for speed: `genesis/fast` (buffered), `genesis/simd`
-(SSE2), and the documented 222-byte `seed/experimental/hex-lf` profile
-(narrower grammar). The minimal seed should stay minimal.
+Read and write use file descriptors equal to their Linux syscall numbers.
+A result of one succeeds, -4 retries. The unsigned comparison against one
+rejects other negative errors. Zero means EOF on read or I/O error on
+write. BL is ff whenever a write starts, and EDI still holds 1.
+A pending nibble on EOF gives 2. A byte at RSP-8 stays available within
+the AMD64 SysV red zone until the exit sequence. There are no calls.
+The comment flag is set conditionally. After exchanging AL and BL,
+shifting AL by four moves old bit 4 to carry. Only the empty sentinel
+has that bit set. No arithmetic depends on uninitialized register bits.
 
-### Proposals (ranked)
+There are at least 34 distinguishable live grammar states. A high nibble
+is absent or one of sixteen values, independently inside or outside a
+comment. EOF distinguishes pending from empty. LF followed by a low digit
+exposes a saved value. A non-hex G distinguishes comment status by the
+immediate error versus continued consumption (append LF and the missing
+digit if needed). This requires at least six bits of logical state. It
+does not imply a machine-code lower bound. **220 is a constructive upper
+bound** on the minimum for this layout. A global minimum remains unknown.
+Review on another native host before proposing the trial upstream.
 
-1. **Keep the 250-byte image canonical and frozen.** Any change creates a new
-   profile, never an in-place edit.
-2. **New "G0-buffered" profile (~300–340 B):** read 4 KiB chunks with one
-   syscall into the stack frame, decode from the buffer, batch output in a
-   second 4 KiB buffer and flush on newline/full. Expected effect: 20–100×
-   fewer syscalls at the cost of +50–90 bytes; exit codes, grammar and error
-   precedence unchanged. Needs new `.S`/`.hex`, a SHA-256 pair and the same
-   differential tests as Fast/SIMD.
-3. **Micro-size:** only by narrowing the grammar (already done by the 222-byte
-   candidate) or by overlapping code with `e_ident` padding bytes 10–15 (≤ 6
-   bytes, high audit cost) — not recommended.
-4. **Documentation/tests only, zero bytes:** state explicitly that a CR-only
-   file keeps the comment state until LF (same as CRLF files); add a test for
-   a dangling nibble (must exit 2) and for SIGPIPE behaviour.
+## Larger savings later
 
-## NAS — Unified (3536 B) and the standalone stages (4701 B)
+Run `python3 tests/padding.py build/native` on trusted outputs of
+native-core.sh. The experiment changes file extents, preserves memory
+sizes and addresses, and aligns the second file-backed segment to a page.
+Each shorter program independently rebuilt its original successor exactly.
 
-Known numbers from `vendor/genesis/unified/README.md` and
-`docs/UNIFIED_MODEL.md`: unified 3536 B vs 4701 B for the four standalone
-stages (3786 B with G0); seven-run median at 128/512 instruction groups:
-standalone 1.7219/3.1147 ms, unified 0.7407/1.9471 ms (process start and pipe
-I/O included). Both retain the 64 KiB intermediate caps and 256 labels of up
-to 31 bytes.
+| Tool | Original file | Trial file | Reproduced |
+|---|---:|---:|---|
+| Rung | 4096 | 1943 | Pilot |
+| Pilot | 1048576 | 22644 | Core A |
+| Core A | 2097152 | 88878 | Core B |
 
-### Real walls for Puppy
+The experiment removes 3,036,359 file bytes on these inputs. It does
+not measure resident memory. Later, generate correct extents inside
+Rung and Pilot and remove the padding step in the driver. Keep Python
+outside the bootstrap. Test empty data, segment boundaries and large
+inputs on each platform first.
 
-1. **64 KiB intermediate cap ≈ ~21 KiB of machine code** (each byte expands to
-   two hex digits plus separators). A compiler written on NAS will exceed
-   that: our concatenated Core TU is ~70 KiB of C, so a Seed image will be
-   tens of KiB of text. Mitigations that exist today: `fusion/typed` (U1,
-   streaming typed records, no 64 KiB cap) and the P0–P2 / L0–L1 module
-   path. Proposal: document U1 as the > 64 KiB path in `chain.md`, and only
-   then consider a `b` mode in Unified that streams with a deferred per-stage
-   error state while keeping grammar and first-failure precedence.
-2. **256 names × 31 chars** is the next wall (a C compiler needs thousands of
-   labels). Do not grow NAS: use U1 or the P symbol tables.
-3. **Instruction coverage.** Everything can be raw bytes, but mnemonic support
-   shortens a hand-written Seed. Highest-value additions, in order:
-   `lea`, `push/pop r64`, `movzx/movsx r64, r/m8|16`, shifts by `cl`,
-   `setcc`, `imul r,r`, `div/idiv`, `inc/dec`, 8/16/32-bit `ld/st`,
-   `rep movsb`, indirect `call/jmp`. Proposal: a **Puppy-owned prelude**
-   (expands these mnemonics into NAS3-accepted lines, or a tiny NAS4 stage
-   kept inside Puppy) — vendor/genesis stays untouched and the audit surface
-   stays in Puppy.
-4. **Direct emission already exists** (`fusion/direct`, U0) and avoids
-   generating HEX at both boundaries; adopt U0/ U1 for the Seed build before
-   inventing new stages.
-5. **ELF headers:** each standalone stage carries 120 B of headers; unified
-   already has one. No meaningful gain here.
-6. **Byte-class scanner** (256-byte table instead of the chained
-   `sub/cmp` ranges) would shave a few percent of decode time at +256 B —
-   belongs in Fast/SIMD, not in the minimal profile.
+## NAS
 
-## Recommended sequence for Puppy
-
-1. Measure the current chain on our own input first: `strace -c` on
-   `nas a < big.nas3` and a wall-clock run; no change without numbers.
-2. Write the Seed so that its NAS3 text stays inside the existing 64 KiB
-   limits; if it does not fit, build it with U1 instead of extending NAS.
-3. Only then evaluate G0-buffered and a Puppy NAS4 prelude, each as a new
-   profile with its own canonical images, SHA-256 pairs and differential
-   tests.
+Use Unified as the single text assembler. Test the F1-C short-token
+path and U0 byte groups inside it, one change at a time. Compare all
+five modes, invalid inputs, precedence and real Rung timings before
+promoting anything. No extra NAS4 or buffered G0 needed. For a future
+binary emitter, measure U1 with its producer, names and layout included.
+Keep the P2 → P1 → L1 → L0 module example independent of the C path.
