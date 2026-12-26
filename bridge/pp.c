@@ -69,6 +69,117 @@ static char *quoted(char *p) {
   if (!*p) die(2);
   return p + 1;
 }
+/* Function macro arguments live in scratch until the outer rescan returns.
+ * No token pasting, stringification, variadics or multiline invocations. */
+static char *params[16384];
+static int arity[MAX_NAMES];
+static int function_macro[MAX_NAMES];
+static char scratch[SIZE];
+static int mark;
+static void expand(char *p, int depth);
+static int parameter(int k, char *s) {
+  int i;
+  for (i = 0; i < arity[k]; i = i + 1)
+    if (same(params[k * 16 + i],s)) return i;
+  return -1;
+}
+static char *parameters(int k, char *p) {
+  p = skip(p);
+  arity[k] = 0;
+  if (*p != 41) {
+    for (;;) {
+      char *e = endname(p);
+      char c = *e;
+      if (arity[k] >= 16) die(3);
+      if (!c) die(2);
+      *e = 0;
+      if (parameter(k,p) >= 0) die(2);
+      params[k * 16 + arity[k]] = p;
+      arity[k] = arity[k] + 1;
+      p = skip(e + 1);
+      if (space(c)) {
+        c = *p;
+        if (!c) die(2);
+        p = skip(p + 1);
+      }
+      if (c == 41) return p;
+      if (c != 44) die(2);
+    }
+  }
+  return skip(p + 1);
+}
+static void save(int c) {
+  if (mark >= SIZE) die(3);
+  scratch[mark] = c;
+  mark = mark + 1;
+}
+static char *invoke(int k, char *p, int depth) {
+  char *args[16];
+  int base = mark;
+  int i = 0;
+  char *s;
+  char *body;
+  if (depth >= MAX_DEPTH) die(3);
+  p = skip(p + 1);
+  while (i < arity[k]) {
+    int nesting = 0;
+    int pos = count;
+    char *start = p;
+    char sep;
+    while (*p) {
+      if (!nesting && (*p == 44 || *p == 41)) break;
+      if (*p == 40) nesting = nesting + 1;
+      if (*p == 41) nesting = nesting - 1;
+      if (*p == 34 || *p == 39) p = quoted(p);
+      else p = p + 1;
+    }
+    sep = *p;
+    if (i + 1 == arity[k]) { if (sep != 41) die(2); }
+    else if (sep != 44) die(2);
+    *p = 0;
+    expand(start,depth + 1);
+    *p = sep;
+    args[i] = scratch + mark;
+    s = output + pos;
+    while (s < output + count) { save(*s); s = s + 1; }
+    save(0);
+    count = pos;
+    if (sep == 44) p = p + 1;
+    i = i + 1;
+  }
+  if (*p != 41) die(2);
+  body = scratch + mark;
+  s = values[k];
+  while (*s) {
+    if (*s == 34 || *s == 39) {
+      char *end = quoted(s);
+      while (s < end) { save(*s); s = s + 1; }
+    } else if (first(*s)) {
+      char *end = endname(s);
+      char c = *end;
+      *end = 0;
+      i = parameter(k,s);
+      *end = c;
+      if (i < 0) {
+        while (s < end) { save(*s); s = s + 1; }
+      } else {
+        char *a = args[i];
+        save(32);
+        while (*a) { save(*a); a = a + 1; }
+        save(32);
+        s = end;
+      }
+    } else if (*s >= 48 && *s <= 57) {
+      while (part(*s)) { save(*s); s = s + 1; }
+    } else { save(*s); s = s + 1; }
+  }
+  save(0);
+  active[k] = 1;
+  expand(body,depth + 1);
+  active[k] = 0;
+  mark = base;
+  return p + 1;
+}
 static void expand(char *p, int depth) {
   if (depth > MAX_DEPTH) die(3);
   while (*p) {
@@ -82,7 +193,11 @@ static void expand(char *p, int depth) {
       *e = 0;
       k = lookup(p);
       *e = c;
-      if (k >= 0 && values[k] && !active[k]) {
+      if (k >= 0 && values[k] && !active[k] && function_macro[k] && *skip(e) == 40) {
+        put(32);
+        p = invoke(k,skip(e),depth);
+        put(32);
+      } else if (k >= 0 && values[k] && !active[k] && !function_macro[k]) {
         active[k] = 1;
         put(32);
         expand(values[k],depth + 1);
@@ -162,6 +277,72 @@ static void include_file(char *path, char *p, int depth) {
   buf[i] = 0;
   process(buf,depth + 1);
 }
+/* The early #if profile has boolean operators, defined and literal 0/1. */
+static char *cursor;
+static int condition(int depth);
+static int atom(int depth) {
+  char *p = skip(cursor);
+  char *end;
+  char c;
+  int k;
+  int result;
+  int paren;
+  if (depth > MAX_DEPTH) die(3);
+  if (*p == 33) { cursor = p + 1; return !atom(depth + 1); }
+  if (*p == 40) {
+    cursor = p + 1;
+    result = condition(depth + 1);
+    if (*cursor != 41) die(2);
+    cursor = cursor + 1;
+    return result;
+  }
+  if (*p == 48 || *p == 49) { cursor = p + 1; return *p == 49; }
+  end = endname(p);
+  c = *end;
+  *end = 0;
+  result = same(p,"defined");
+  k = lookup(p);
+  *end = c;
+  cursor = skip(end);
+  if (!result) {
+    if (k < 0 || !values[k] || function_macro[k]) return 0;
+    p = values[k];
+    if ((*p != 48 && *p != 49) || *skip(p + 1)) die(2);
+    return *p == 49;
+  }
+  paren = *cursor == 40;
+  p = cursor;
+  if (paren) p = skip(p + 1);
+  end = endname(p);
+  c = *end;
+  *end = 0;
+  k = lookup(p);
+  *end = c;
+  cursor = skip(end);
+  if (paren) {
+    if (*cursor != 41) die(2);
+    cursor = cursor + 1;
+  }
+  return k >= 0 && values[k] != 0;
+}
+static int conjunction(int depth) {
+  int value = atom(depth);
+  cursor = skip(cursor);
+  while (*cursor == 38 && cursor[1] == 38) {
+    cursor = cursor + 2;
+    value = value & atom(depth);
+    cursor = skip(cursor);
+  }
+  return value;
+}
+static int condition(int depth) {
+  int value = conjunction(depth);
+  while (*cursor == 124 && cursor[1] == 124) {
+    cursor = cursor + 2;
+    value = value | conjunction(depth);
+  }
+  return value;
+}
 static void directive(char *path, char *cmd, int depth, int floor) {
   char *p;
   int on = enabled[level];
@@ -183,8 +364,9 @@ static void directive(char *path, char *cmd, int depth, int floor) {
     int yes;
     if (level >= 63) die(3);
     if (same(cmd,"if")) {
-      if ((*p != 48 && *p != 49) || *skip(p + 1)) die(2);
-      yes = *p == 49;
+      cursor = p;
+      yes = condition(0);
+      if (*cursor) die(2);
     } else {
       char *e = endname(p);
       int k;
@@ -202,8 +384,9 @@ static void directive(char *path, char *cmd, int depth, int floor) {
     else if (same(cmd,"define") || same(cmd,"undef")) {
       char *e = endname(p);
       int k;
+      int fn = *e == 40;
       if (*e) {
-        if (!space(*e)) die(2);
+        if (!space(*e) && !fn) die(2);
         *e = 0;
         e = skip(e + 1);
       }
@@ -215,10 +398,12 @@ static void directive(char *path, char *cmd, int depth, int floor) {
         names[k] = p;
       }
       if (same(cmd,"undef")) {
-        if (*e) die(2);
+        if (*e || fn) die(2);
         values[k] = 0;
       } else {
-        if (values[k] && !same(values[k],e)) die(2);
+        if (values[k] && (fn || function_macro[k] || !same(values[k],e))) die(2);
+        function_macro[k] = fn;
+        if (fn) e = parameters(k,e);
         values[k] = e;
       }
     } else die(2);
