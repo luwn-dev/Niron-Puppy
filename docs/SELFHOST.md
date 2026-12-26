@@ -46,10 +46,6 @@ CI publishes the last chain log to `ci-last.log` (and `ci-diff.log` when
 B and C differ), so the outcome can be read from the repository without
 opening the Actions tab.
 
-## Next: Puppy Seed on NAS
+## Later native bootstrap
 
-The single translation unit is currently ~66 KiB; the NAS byte pipeline
-has a 64 KiB intermediate-text buffer per stage, so Seed needs either a
-slightly smaller TU (drop unused helpers/comments) or the U1 typed
-fusion path. Seed itself is written in the NAS3/NAS2/NAS1 grammar and
-assembled by the existing G0/Unified-NAS chain.
+This page records the v1.0.0 milestone. See [the new baseline](NATIVE.md) for updated hashes and the independent G0 path.
