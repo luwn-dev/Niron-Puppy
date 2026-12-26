@@ -42,8 +42,8 @@ private extraction. They mark a forward declaration extern and change
 the Linux signal context type spelling to ucontext_t. The scripts keep
 the unmodified archives alongside the working copies.
 
-Puppy modified the imported scripts/bootstrap.sh to check either strict
-seed (242 or 250 bytes). The Puppy trial bootstrap/g0.S and its matching
+Puppy modified the imported scripts/bootstrap.sh to check the Puppy
+seed (220 bytes). The Puppy files bootstrap/g0.S and its matching
 bootstrap/g0.hex derive from the Apache-2.0 Genesis experimental x86-64
 seed in the pinned snapshot. Puppy changed initialization, shared I/O,
 comment handling and digit pairing. See docs/GENESIS_PROPOSALS.md.

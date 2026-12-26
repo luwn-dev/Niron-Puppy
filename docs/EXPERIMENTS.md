@@ -1,7 +1,7 @@
 # Puppy experiments
 
 The imported Genesis snapshot remains pinned. See [measurements](PROFILES.md)
-for the strict 242-byte default, the 220-byte trial and the ARM candidate.
+for the strict 220-byte default, the 242-byte reference and the ARM candidate.
 [Size experiments](GENESIS_PROPOSALS.md) cover ELF file padding and NAS.
 Fast already implements buffered input. No separate NAS4 stage is planned.
 

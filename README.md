@@ -5,7 +5,7 @@
 ## Status
 
 **Linux x86-64 reaches GCC 4.0.4 (C) and static musl 1.2.5.**
-The default path starts with an independently materialized 242-byte G0.
+The default path starts with an independently materialized 220-byte G0.
 
 1. G0 → Unified NAS → Rung → Pilot → Puppy Core and preprocessor.
 2. Puppy translates TinyCC 0.9.27 and writes its first executable directly.
@@ -32,7 +32,7 @@ Materialize the initial audited HEX seed using an independently trusted byte wri
 
 ```sh
 mkdir -p build
-python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/experimental/x86_64-linux.hex').read_text()))"
+python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('bootstrap/g0.hex').read_text()))"
 chmod +x build/g0
 sh scripts/native-core.sh build/g0 build/native
 sha256sum build/native/core-b build/native/core-c build/native/core-d

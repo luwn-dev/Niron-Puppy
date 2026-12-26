@@ -1,6 +1,6 @@
 # Small strict G0 and compact stage images
 
-Puppy now selects the **242-byte** strict seed in pinned Genesis. Genesis
+Puppy now selects its own **220-byte** strict seed. Genesis
 itself still designates the 250-byte file as canonical. No snapshot edits.
 Compare [audit and measurements](PROFILES.md).
 
@@ -11,7 +11,7 @@ entry at offset 120. Preserve mixed-case hex, spaces and 09 through 0d,
 comments from # through LF, split pairs across whitespace and comments,
 the valid prefix before an error, EINTR retries and statuses 0/1/2.
 With this layout a 236-byte goal allows 116 bytes of code. The Puppy
-[trial](../bootstrap/g0.S) uses **100**, so 236 cannot be a lower bound.
+[implementation](../bootstrap/g0.S) uses **100**, so 236 cannot be a lower bound.
 
 | Offset range, end excluded | Work | Bytes |
 |---|---|---:|
@@ -40,7 +40,7 @@ immediate error versus continued consumption (append LF and the missing
 digit if needed). This requires at least six bits of logical state. It
 does not imply a machine-code lower bound. **220 is a constructive upper
 bound** on the minimum for this layout. A global minimum remains unknown.
-Review on another native host before proposing the trial upstream.
+Review on another native host before proposing the change upstream.
 
 ## Larger savings later
 

@@ -12,9 +12,11 @@ jobs:
       - name: Materialize seed and exercise native chain
         run: |
           mkdir -p build
-          python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/x86_64-linux.hex').read_text()))"
+          python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('bootstrap/g0.hex').read_text()))"
           chmod +x build/g0
           sh scripts/bootstrap.sh build/g0 build/stages
+          python3 tests/profiles.py build/g0
+          python3 tests/g0.py
           (cd build/stages && sha256sum -c SHA256SUMS)
       - name: Genesis regression tests
         working-directory: vendor/genesis

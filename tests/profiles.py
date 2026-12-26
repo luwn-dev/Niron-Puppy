@@ -26,7 +26,7 @@ def image(name):
 
 
 def audit(tmp, g0):
-    canonical = image('genesis/seed/experimental')
+    canonical = (ROOT / 'bootstrap/g0.hex').read_bytes()
     check(g0.read_bytes() == bytes.fromhex(canonical.decode()), 'supplied G0')
     check(run(g0, canonical) == g0.read_bytes(), 'G0 self')
 
@@ -52,12 +52,12 @@ def audit(tmp, g0):
         else:
             check(run(compact, c, status=0 if ch == 10 else 2) == b'', ch)
     run(compact, b'0', status=2)
-    for name, size in [('seed', 250), ('trial', 220), ('fast', 319), ('simd', 628)]:
-        src = (ROOT / "bootstrap/g0.hex").read_bytes() if name == "trial" else image("genesis/" + name)
+    for name, size in [('seed', 250), ('seed/experimental', 242), ('fast', 319), ('simd', 628)]:
+        src = image('genesis/' + name)
         tool = make(name, src, size)
         check(run(tool, src) == tool.read_bytes(), name)
         check(run(tool, nas) == run(g0, nas), name)
-        if name in ("seed", "trial"):
+        if size in (250, 242):
             for ch in range(256):
                 c = bytes([ch])
                 for data in [c, b'0'+c, b'00'+c, b'#'+c+b'\n01', b'f'+c+b'0']:

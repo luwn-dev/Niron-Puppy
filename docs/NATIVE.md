@@ -1,6 +1,6 @@
 # Native Core bootstrap on Linux x86-64
 
-Run from the root of a trusted checkout. Materialize the 242-byte Puppy
+Run from the root of a trusted checkout. Materialize the 220-byte Puppy
 G0 independently and give the driver a **new** directory.
 
 ```sh
@@ -47,7 +47,7 @@ preprocessor used in the [TinyCC build](TINYCC.md).
 
 | Artifact | File bytes |
 |---|---:|
-| G0 | 242 |
+| G0 | 220 |
 | Unified NAS | 3,536 |
 | Rung, padded | 4,096 |
 | Pilot | 1,048,576 |

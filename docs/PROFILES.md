@@ -1,12 +1,11 @@
 # G0 and NAS profiles in Puppy
 
-The default Linux x86-64 path is **242-byte strict G0 → 3536-byte
-Unified NAS → Rung**. The first two files total 3778 bytes. Only G0
-is supplied as an executable. The [pinned seed](../vendor/genesis/genesis/seed/experimental/x86_64-linux.hex)
-has SHA-256 `2f2484bde71ca3177871113c52011bd04924498a743ab60eb006954e08dcf7b1`
-after decoding. Genesis still calls its 250-byte file canonical.
-The [220-byte trial](GENESIS_PROPOSALS.md) has decoded SHA-256
+The Linux x86-64 path is **220-byte strict G0 → 3536-byte Unified NAS
+→ Rung**. The first two files total 3756 bytes. Only G0 is supplied as
+an executable. The [Puppy seed](../bootstrap/g0.hex) has decoded SHA-256
 `6860b03081ae149f8fdf47935acb3572dbf2176050627f9a18fcb6e5515ecdc0`.
+See [size analysis](GENESIS_PROPOSALS.md) and [source](../bootstrap/g0.S).
+Genesis still calls its own 250-byte file canonical.
 
 ### Reproduce
 
@@ -19,18 +18,16 @@ python3 tests/g0.py                      # GNU as and objcopy
 python3 tests/g0-io.py                   # optional Python unicorn 2
 python3 tests/g0.py --arm qemu-aarch64   # GNU aarch64-linux-gnu-binutils
 taskset -c 2 python3 tests/profile-bench.py  # choose an available CPU
-build/g0 < bootstrap/g0.hex > build/g0-trial
-chmod +x build/g0-trial
-PUPPY_G0_PROFILE=trial sh scripts/native-core.sh build/g0-trial build/test-trial
-python3 tests/padding.py build/test-trial
+sh scripts/native-core.sh build/g0 build/native-audit
+python3 tests/padding.py build/native-audit
 ```
 
-The driver accepts existing 250-byte callers and checks the regenerated
-file with cmp. Explicit canonical still selects Genesis 250, compact
-selects 242. The hex-lf driver path was retired. Its archived 222-byte
-input loses comments, CR and spaces and is larger than the strict trial.
-For the full [GCC build](GCC.md) use the same trial variable and binary
-and a fresh output directory. In three builds with 250, 242 and 220,
+All Puppy drivers check the same 220-byte file. Regenerate build/g0
+using the README command if upgrading from 250 or 242. The former
+PUPPY_G0_PROFILE selector is gone. Older images remain in pinned
+Genesis for differential tests. The 222-byte variant loses comments,
+CR and spaces. For the full [GCC build](GCC.md) use a fresh output
+directory. In three builds with 250, 242 and 220,
 Core D matched byte for byte and the TinyCC, GCC and musl SHA256SUMS
 files matched. Static Core reproduced the bridge and TinyCC A on Debian
 amd64. Host inputs and the mixed-ABI limitation still apply.
@@ -49,11 +46,11 @@ Medians in milliseconds on one Xeon Platinum 8573C logical CPU. Includes
 process startup, pipe transfers and Python orchestration. Shuffled order,
 one warmup, output checked. No universal speed ranking.
 
-| Decoded size and format | 242 | Fast 319 | SIMD 628 | Samples |
+| Decoded size and format | 220 | Fast 319 | SIMD 628 | Samples |
 |---|---:|---:|---:|---:|
-| 128 KiB dense | 162.73 | 3.93 | 0.84 | 9 |
-| 128 KiB spaces | 208.47 | 4.36 | 4.97 | 9 |
-| 128 KiB comments | 223.63 | 4.53 | 5.09 | 9 |
+| 128 KiB dense | 164.83 | 3.93 | 0.84 | 9 |
+| 128 KiB spaces | 211.27 | 4.36 | 4.97 | 9 |
+| 128 KiB comments | 225.64 | 4.53 | 5.09 | 9 |
 | 2 MiB dense | — | 36.70 | 6.68 | 15 |
 | 2 MiB spaces | — | 44.68 | 50.95 | 15 |
 

@@ -36,7 +36,7 @@ def measure(name, variants, n, expected):
 def bench(tmp):
     def tool(path):
         src = GEN / path / 'x86_64-linux.hex'
-        if path == 'trial':
+        if path == 'puppy':
             src = ROOT / 'bootstrap/g0.hex'
         exe = tmp / path.replace('/', '-')
         exe.write_bytes(bytes.fromhex(src.read_text()))
@@ -47,7 +47,7 @@ def bench(tmp):
         return sp.check_output([exe, *args], input=data, timeout=30)
 
     seeds = [tool('genesis/'+v) for v in ('seed', 'seed/experimental', 'fast', 'simd')]
-    profiles = dict(zip(['250', '242', 'Fast', 'SIMD', '220'], seeds + [tool('trial')]))
+    profiles = dict(zip(['250', '242', 'Fast', 'SIMD', '220'], seeds + [tool('puppy')]))
     raw = rng.randbytes(128 * 1024)
     for name, source, out in [
         ('NAS-HEX', (GEN / 'unified/x86_64-linux.hex').read_bytes(), tool('unified').read_bytes()),
