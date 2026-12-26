@@ -3,7 +3,7 @@
  * Run from the repository root for --core. See docs/NATIVE.md. */
 typedef long word;
 word puppy_syscall(word n, word a, word b, word c);
-enum { SIZE = 1048576, MAX_NAMES = 1024, MAX_DEPTH = 32 };
+enum { SIZE = 4194304, MAX_NAMES = 8192, MAX_DEPTH = 32 };
 static char input[SIZE];
 static char output[SIZE];
 static int used;
@@ -14,11 +14,26 @@ static int active[MAX_NAMES];
 static int entries;
 static int enabled[64];
 static int taken[64];
+static int matched[64];
+static int buckets[4096], links[MAX_NAMES];
+static char *include_dir;
+static char *file;
+static char *context;
+static int len(char *p);
 static int level;
 static int core_mode;
 static int got_header;
 
-static void die(int n) { puppy_syscall(60,n,0,0); }
+static void die(int n) {
+  if (file) puppy_syscall(1,2,(word)file,len(file));
+  if (context) {
+    int m = len(context);
+    puppy_syscall(1,2,(word)": ",2);
+    puppy_syscall(1,2,(word)context,m > 120 ? 120 : m);
+  }
+  puppy_syscall(1,2,(word)"\n",1);
+  puppy_syscall(60,n,0,0);
+}
 static int len(char *p) {
   int n = 0;
   while (p[n]) n = n + 1;
@@ -43,11 +58,17 @@ static char *endname(char *p) {
   while (part(*p)) p = p + 1;
   return p;
 }
+static int bucket(char *p) {
+  unsigned int h = 0;
+  while (*p) { h = h * 33 + *p; p = p + 1; }
+  return h & 4095;
+}
 static int lookup(char *p) {
-  int i = entries;
+  int i = buckets[bucket(p)];
   while (i) {
     i = i - 1;
     if (same(names[i],p)) return i;
+    i = links[i];
   }
   return -1;
 }
@@ -70,8 +91,8 @@ static char *quoted(char *p) {
   return p + 1;
 }
 /* Function macro arguments live in scratch until the outer rescan returns.
- * No token pasting, stringification, variadics or multiline invocations. */
-static char *params[16384];
+ * Stringify and paste use the argument spelling before expansion. */
+static char *params[131072];
 static int arity[MAX_NAMES];
 static int function_macro[MAX_NAMES];
 static char scratch[SIZE];
@@ -115,6 +136,8 @@ static void save(int c) {
 }
 static char *invoke(int k, char *p, int depth) {
   char *args[16];
+  char *raw[16];
+  int paste = 0;
   int base = mark;
   int i = 0;
   char *s;
@@ -137,6 +160,11 @@ static char *invoke(int k, char *p, int depth) {
     if (i + 1 == arity[k]) { if (sep != 41) die(2); }
     else if (sep != 44) die(2);
     *p = 0;
+    raw[i] = scratch + mark;
+    s = skip(start);
+    while (*s) { save(*s); s = s + 1; }
+    while (mark > base && space(scratch[mark - 1])) mark = mark - 1;
+    save(0);
     expand(start,depth + 1);
     *p = sep;
     args[i] = scratch + mark;
@@ -151,6 +179,36 @@ static char *invoke(int k, char *p, int depth) {
   body = scratch + mark;
   s = values[k];
   while (*s) {
+    if (*s == 35 && s[1] == 35) {
+      while (mark > base && space(scratch[mark - 1])) mark = mark - 1;
+      if (scratch + mark <= body) die(2);
+      s = skip(s + 2);
+      if (!*s) die(2);
+      paste = 1;
+      continue;
+    }
+    if (*s == 35) {
+      char *end;
+      char *a;
+      char c;
+      s = skip(s + 1);
+      end = endname(s);
+      c = *end;
+      *end = 0;
+      i = parameter(k,s);
+      *end = c;
+      if (i < 0) die(2);
+      save(34);
+      a = raw[i];
+      while (*a) {
+        if (*a == 34 || *a == 92) save(92);
+        save(*a);
+        a = a + 1;
+      }
+      save(34);
+      s = end;
+      continue;
+    }
     if (*s == 34 || *s == 39) {
       char *end = quoted(s);
       while (s < end) { save(*s); s = s + 1; }
@@ -163,15 +221,19 @@ static char *invoke(int k, char *p, int depth) {
       if (i < 0) {
         while (s < end) { save(*s); s = s + 1; }
       } else {
+        char *after = skip(end);
+        int right = *after == 35 && after[1] == 35;
         char *a = args[i];
-        save(32);
+        if (paste || right) a = raw[i];
+        if (!paste) save(32);
         while (*a) { save(*a); a = a + 1; }
-        save(32);
+        if (!right) save(32);
         s = end;
       }
     } else if (*s >= 48 && *s <= 57) {
       while (part(*s)) { save(*s); s = s + 1; }
     } else { save(*s); s = s + 1; }
+    paste = 0;
   }
   save(0);
   active[k] = 1;
@@ -193,9 +255,45 @@ static void expand(char *p, int depth) {
       *e = 0;
       k = lookup(p);
       *e = c;
+      if (*skip(e) == 40) {
+        int step = 0;
+        int target = k;
+        while (target >= 0 && values[target] && !function_macro[target] && step < MAX_DEPTH) {
+          char *v = values[target];
+          char *end;
+          char sep;
+          if (!first(*v)) break;
+          end = endname(v);
+          if (*skip(end)) break;
+          sep = *end;
+          *end = 0;
+          target = lookup(v);
+          *end = sep;
+          step = step + 1;
+        }
+        if (target >= 0 && function_macro[target] && values[target]) k = target;
+      }
       if (k >= 0 && values[k] && !active[k] && function_macro[k] && *skip(e) == 40) {
+        int previous = count;
         put(32);
         p = invoke(k,skip(e),depth);
+        if (*skip(p) == 40) {
+          char *name;
+          output[count] = 0;
+          name = skip(output + previous);
+          if (first(*name) && !*skip(endname(name))) {
+            int target;
+            char *end = endname(name);
+            char saved = *end;
+            *end = 0;
+            target = lookup(name);
+            *end = saved;
+            if (target >= 0 && target != k && function_macro[target] && values[target] && !active[target]) {
+              count = previous + 1;
+              p = invoke(target,skip(p),depth);
+            }
+          }
+        }
         put(32);
       } else if (k >= 0 && values[k] && !active[k] && !function_macro[k]) {
         active[k] = 1;
@@ -252,6 +350,29 @@ static void include_file(char *path, char *p, int depth) {
   int i = 0;
   int prefix = 0;
   char *e;
+  if (*p == 60 && include_dir) {
+    int j = 0;
+    while (include_dir[j]) {
+      if (j >= 1000) die(3);
+      buf[j] = include_dir[j];
+      j = j + 1;
+    }
+    buf[j] = 47;
+    j = j + 1;
+    p = p + 1;
+    while (*p && *p != 62) {
+      if (j >= 1023) die(3);
+      if (!part(*p) && *p != 46 && *p != 47) die(2);
+      if (*p == 46 && p[1] == 46) die(2);
+      buf[j] = *p;
+      j = j + 1;
+      p = p + 1;
+    }
+    if (*p != 62 || *skip(p + 1)) die(2);
+    buf[j] = 0;
+    process(buf,depth + 1);
+    return;
+  }
   if (*p != 34) die(2);
   e = quoted(p);
   if (*skip(e)) die(2);
@@ -277,7 +398,7 @@ static void include_file(char *path, char *p, int depth) {
   buf[i] = 0;
   process(buf,depth + 1);
 }
-/* The early #if profile has boolean operators, defined and literal 0/1. */
+/* Restricted #if grammar for the pinned hosted sources. */
 static char *cursor;
 static int condition(int depth);
 static int atom(int depth) {
@@ -296,7 +417,16 @@ static int atom(int depth) {
     cursor = cursor + 1;
     return result;
   }
-  if (*p == 48 || *p == 49) { cursor = p + 1; return *p == 49; }
+  if (*p >= 48 && *p <= 57) {
+    int v = 0;
+    while (*p >= 48 && *p <= 57) {
+      if (v > 214748364 || (v == 214748364 && *p > 55)) die(3);
+      v = v * 10 + *p - 48;
+      p = p + 1;
+    }
+    cursor = p;
+    return v;
+  }
   end = endname(p);
   c = *end;
   *end = 0;
@@ -306,9 +436,12 @@ static int atom(int depth) {
   cursor = skip(end);
   if (!result) {
     if (k < 0 || !values[k] || function_macro[k]) return 0;
-    p = values[k];
-    if ((*p != 48 && *p != 49) || *skip(p + 1)) die(2);
-    return *p == 49;
+    p = cursor;
+    cursor = values[k];
+    result = atom(depth + 1);
+    if (*skip(cursor)) die(2);
+    cursor = p;
+    return result;
   }
   paren = *cursor == 40;
   p = cursor;
@@ -325,12 +458,31 @@ static int atom(int depth) {
   }
   return k >= 0 && values[k] != 0;
 }
+static int compare(int depth) {
+  int left = atom(depth);
+  char *p = skip(cursor);
+  if (*p == 45) {
+    cursor = p + 1;
+    left = left - atom(depth);
+    p = skip(cursor);
+  }
+  if ((*p == 61 || *p == 33) && p[1] == 61) {
+    cursor = p + 2;
+    return (left == atom(depth)) == (*p == 61);
+  }
+  if (*p == 60 || *p == 62) {
+    cursor = p + 1;
+    if (*p == 60) return left < atom(depth);
+    return left > atom(depth);
+  }
+  return left;
+}
 static int conjunction(int depth) {
-  int value = atom(depth);
+  int value = compare(depth) != 0;
   cursor = skip(cursor);
   while (*cursor == 38 && cursor[1] == 38) {
     cursor = cursor + 2;
-    value = value & atom(depth);
+    value = value & (compare(depth) != 0);
     cursor = skip(cursor);
   }
   return value;
@@ -353,17 +505,27 @@ static void directive(char *path, char *cmd, int depth, int floor) {
     *p = 0;
     p = skip(p + 1);
   }
-  if (same(cmd,"else")) {
+  if (same(cmd,"elif")) {
+    if (level <= floor || taken[level]) die(2);
+    enabled[level] = 0;
+    if (enabled[level - 1] && !matched[level]) {
+      cursor = p;
+      enabled[level] = condition(0);
+      if (*cursor) die(2);
+      matched[level] = enabled[level];
+    }
+  } else if (same(cmd,"else")) {
     if (*p || level <= floor || taken[level]) die(2);
     taken[level] = 1;
-    enabled[level] = enabled[level - 1] && !on;
+    enabled[level] = enabled[level - 1] && !matched[level];
   } else if (same(cmd,"endif")) {
     if (*p || level <= floor) die(2);
     level = level - 1;
   } else if (same(cmd,"if") || same(cmd,"ifdef") || same(cmd,"ifndef")) {
     int yes;
     if (level >= 63) die(3);
-    if (same(cmd,"if")) {
+    if (!on) yes = 0;
+    else if (same(cmd,"if")) {
       cursor = p;
       yes = condition(0);
       if (*cursor) die(2);
@@ -379,6 +541,7 @@ static void directive(char *path, char *cmd, int depth, int floor) {
     level = level + 1;
     taken[level] = 0;
     enabled[level] = on && yes;
+    matched[level] = enabled[level];
   } else if (on) {
     if (same(cmd,"include")) include_file(path,p,depth);
     else if (same(cmd,"define") || same(cmd,"undef")) {
@@ -396,6 +559,8 @@ static void directive(char *path, char *cmd, int depth, int floor) {
         k = entries;
         entries = entries + 1;
         names[k] = p;
+        links[k] = buckets[bucket(p)];
+        buckets[bucket(p)] = k + 1;
       }
       if (same(cmd,"undef")) {
         if (*e || fn) die(2);
@@ -409,12 +574,32 @@ static void directive(char *path, char *cmd, int depth, int floor) {
     } else die(2);
   }
 }
+/* Coalesce open argument lists up to a directive boundary. */
+static char *group(char *p) {
+  int open = 0;
+  while (*p) {
+    if (*p == 34 || *p == 39) p = quoted(p);
+    else {
+      if (*p == 40) open = open + 1;
+      if (*p == 41 && open) open = open - 1;
+      if (*p == 10) {
+        if (!open || *skip(p + 1) == 35) break;
+        *p = 32;
+      }
+      p = p + 1;
+    }
+  }
+  return p;
+}
 static void process(char *path, int depth) {
+  char *previous = file;
   int floor = level;
   int start = used;
   word fd;
   char *p;
   if (depth > MAX_DEPTH) die(3);
+  file = path;
+  context = 0;
   fd = puppy_syscall(2,(word)path,0,0);
   if (fd < 0) die(1);
   for (;;) {
@@ -434,13 +619,17 @@ static void process(char *path, int depth) {
   while (*p) {
     char *s = p;
     char *t;
-    while (*p && *p != 10) p = p + 1;
+    if (*skip(p) != 35 && enabled[level]) p = group(p);
+    else while (*p && *p != 10) p = p + 1;
     if (*p) { *p = 0; p = p + 1; }
     t = skip(s);
+    context = t;
     if (*t == 35) directive(path,skip(t + 1),depth,floor);
     else if (enabled[level] && *t) { expand(s,0); put(10); }
   }
   if (level != floor) die(2);
+  file = previous;
+  context = 0;
 }
 int main(int argc, char **argv) {
   int n = 0;
@@ -448,6 +637,7 @@ int main(int argc, char **argv) {
   enabled[0] = 1;
   if (argc < 2) return 2;
   if (same(argv[1],"--core")) { core_mode = 1; i = 2; }
+  if (argc > 3 && same(argv[1],"-I")) { include_dir = argv[2]; i = 3; }
   if (i == argc) return 2;
   while (i < argc) { process(argv[i],0); i = i + 1; }
   while (n < count) {
