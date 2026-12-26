@@ -211,7 +211,9 @@ static void lea_slot(int reg, int off) {
 
 static void store_reg_slot(int off, int reg, int size) {
   if (size == 1) {
-    if (reg >= 4) rex(0, reg, 0);
+    /* DIL and SIL need a bare REX prefix. Without it these encode BH and DH. */
+    if (reg == RDI || reg == RSI) e8(0x40);
+    else if (reg >= 8) rex(0, reg, 0);
     e8(0x88);
     modrm_mem(reg, RBP, off);
   } else if (size == 2) {
