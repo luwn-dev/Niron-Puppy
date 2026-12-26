@@ -1,48 +1,35 @@
-# Roadmap: Puppy Core v1.0.0 -> Puppy Seed -> Extended/Bridge -> TCC -> GCC
+# From Puppy Core to GCC
 
-State: Puppy Core is self-hosting (fixpoint sha256 635b7a46..., tag v1.0.0).
-The single TU is 62969 B, fitting the 65536 B NAS stage buffer.
+## Reproduced on Linux x86-64
 
-## Phase 1 — Puppy Seed (next)
+[Native bootstrap](NATIVE.md) reaches Core B/C/D equality and a
+self-reproduced preprocessor. The fast development route and independent
+route converge. The [dialect plan](DIALECT_C90_C99LITE.md) still applies.
+Core targets freestanding C90. Extended adds required C99 features
+selectively. C11 _Static_assert is a separate extension. Strict host syntax
+checks of the sources do not certify the language accepted by Puppy.
 
-A minimal C compiler written in the NAS3/NAS2/NAS1 grammar, assembled by the
-G0 / Unified-NAS chain with no cc on the machine.
+## Next acceptance gates
 
-Acceptance:
-- `sh scripts/puppy-chain.sh seed` builds Seed from NAS text via
-  G0 -> Unified NAS and runs it on `build/puppy-core-single.c`;
-- Seed's output behaves like `build/puppy-core` (compiles exit42 -> exit 42;
-  then the whole TU);
-- Seed source stays under the 64 KiB per-stage NAS buffer.
+1. **Preprocessor.** Use TinyCC release_0_9_27 as a compatibility probe.
+   Its [header](https://github.com/TinyCC/tinycc/blob/release_0_9_27/tcc.h)
+   needs config.h and hosted headers. Add include paths, integer conditions,
+   #elif, full macro rescanning, # and ##. Compare preprocessed token
+   streams on original fixtures. Keep third-party sources outside Puppy.
+2. **C and ABI.** Add parenthesized declarators, indirect calls, aggregate
+   initialization, variadic arguments, stack arguments and floating point.
+   Test calling conventions against a host compiler in both directions.
+   Expand the constant-expression evaluator beyond literal/enum cases.
+3. **Runtime and linking.** Establish headers, allocation, file APIs,
+   startup, ELF relocations and a measured dependency list. First link
+   and execute a multi-file application without the host compiler.
+4. **TinyCC.** Pin the source commit, generated configuration, dependencies
+   and target. Record every unsupported feature. Build the compiler,
+   run its tests and require two matching rebuilds. Preserve upstream
+   licensing and keep any adaptation patches explicit.
+5. **GCC.** Select historical C-buildable versions and compatible binutils,
+   libc and build utilities from measured prerequisites. Document the
+   transition to a C++-capable compiler before selecting a modern GCC.
+   Compare successive stages and run target tests before reporting success.
 
-Scope of Seed (minimum viable): lexer, symbol/label tables, expressions,
-if/while/for/return, calls up to 6 args, globals + BSS, fixups, ELF64 emit
-(already copied from Core). Can be an intentional subset of Core's grammar.
-
-## Phase 2 — Puppy Extended / Bridge
-
-Extend the language until it can compile a small C compiler + libc pieces:
-preprocessor (#include/#define/conditional), switch/goto, compound
-assignment, postfix ++/--, function pointers, struct/array initializers,
-variadic declarations, size_t/ptrdiff_t, basic headers.
-
-Goal: compile a real C codebase (TinyCC sources).
-
-## Phase 3 — TCC
-
-Bootstrap TinyCC with Extended/Bridge (stage A -> B -> C fixpoint), then use
-TCC to build a normal POSIX userland toolchain.
-
-## Phase 4 — GCC
-
-Use the TCC-built toolchain (plus binutils) to configure and build GCC;
-compare resulting compiler binaries for reproducibility.
-
-## Experimental tracks
-
-- G0-buffered profile (~300-340 B) as a separate seed variant.
-- Puppy NAS4 prelude: lea/push/pop/movzx/movsx/shift cl/setcc/imul/div/idiv/
-  inc/dec/widened ld-st/rep movsb/indirect call-jmp (see GENESIS_PROPOSALS.md).
-- U1 typed fusion (`vendor/genesis/fusion/typed`) for TUs larger than 64 KiB
-  without enlarging NAS.
-- CI publishes results to `ci-last.log` / `ci-diff.log` for offline reading.
+No TinyCC or GCC build is claimed. No TinyCC implementation is vendored.
