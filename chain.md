@@ -2,7 +2,9 @@
 
 Current Linux x86-64 native smoke chain: independently materialized G0 → Unified NAS → P0/P1/P2 + L1/L0 → exit-42 executable. G0 and NAS reproduce their canonical images; this is not C compiler self-hosting.
 
-[Independent Puppy](docs/NATIVE.md) builds Rung and Pilot through G0 and Unified NAS. Pilot builds Core A, then Core rebuilds itself through B and C. Its preprocessor produces the input for D. The driver compares B, C and D. The hosted TinyCC and GCC stages are still open.
+[Independent Puppy](docs/NATIVE.md) builds Rung and Pilot through G0 and Unified NAS. Pilot builds Core A, then Core rebuilds itself through B and C. Its preprocessor produces the input for D. The driver compares B, C and D.
+
+[Hosted TinyCC](docs/TINYCC.md) uses Core D to build a translator for the pinned TinyCC 0.9.27 source. Puppy pp and this translator produce assembly. GNU as and ld, host startup objects, the loader and glibc enable TinyCC A. A builds B, B builds C and C builds D. The compiler, object and runtime archive must each match across B, C and D. GCC remains open.
 
 Separate Niron-language chain: G0 → NAS/Fused → Crystal → Niron. Crystal and SDO core are imported as optional references, not required dependencies. No claim that V4/V5/V6 certify arbitrary C output.
 
