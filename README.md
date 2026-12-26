@@ -4,7 +4,12 @@
 
 ## Status
 
-Imported, pinned Genesis tools and optional SDO native references. Puppy C compiler, TCC bridge, and full GCC bootstrap are not implemented yet.
+**Linux x86-64** supports a reproducible native path from a supplied G0
+to a self-compiling C subset compiler and a small preprocessor.
+G0 → Unified NAS → Rung → Pilot → Core A → B → C → preprocessed D.
+B, C and D must match byte for byte. TinyCC and GCC remain future stages.
+
+[Reproduce and inspect the stages](docs/NATIVE.md) · [C90 / C99-lite goals](docs/DIALECT_C90_C99LITE.md) · [Roadmap](docs/ROADMAP_TO_GCC.md)
 
 - `vendor/genesis/`: canonical pinned G0, NAS0–3, Unified NAS, F1-C/F2, U0/U1, producer/linker, Windows builder, NiCE, tests and docs.
 - `vendor/sdo/`: optional native core, Crystal and frontend references with independent tests; retains its own Genesis dependency for those tests.
@@ -19,12 +24,15 @@ Materialize the initial audited HEX seed using an independently trusted byte wri
 mkdir -p build
 python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('vendor/genesis/genesis/seed/x86_64-linux.hex').read_text()))"
 chmod +x build/g0
-sh scripts/bootstrap.sh build/g0 build/stages
-(cd build/stages && sha256sum -c SHA256SUMS)
+sh scripts/native-core.sh build/g0 build/native
+sha256sum build/native/core-b build/native/core-c build/native/core-d
 ```
 
-The chain verifies NAS self-reproduction, native module producer/layout/relocator images, two linking paths and an exit-42 smoke executable. It does NOT build Puppy or GCC. Reruns require a new output directory.
+Use a fresh output directory for each run. The older scripts/bootstrap.sh
+still exercises the separate Genesis linking smoke tests. The developer
+command `sh scripts/puppy-chain.sh all` additionally checks a host build.
 
 See [chain](chain.md), [known gaps](MISSING.md), [import provenance and licenses](THIRD_PARTY.md) and [agent rules](AGENTS.md). Original upstream tests and independent assembly audits are under vendor/.
 
 Licensed under the [Apache License 2.0](LICENSE), like the other Niron projects. Imported source notices and provenance are preserved (see [licenses](THIRD_PARTY.md)).
+
