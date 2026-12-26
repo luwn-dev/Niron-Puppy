@@ -891,6 +891,36 @@ static Type *call_expr(char *nm) {
   return ty_i32;
 }
 
+/* RAX contains the address. Evaluate it exactly once, including subscripts. */
+static int step_size(Type *ty) {
+  if (ty_is_int(ty)) return 1;
+  if (ty->kind == T_PTR && ty->base && ty->base->kind != T_VOID && ty->base->size > 0)
+    return ty->base->size;
+  diag_exit(D_TYPE, "expected integer or complete object pointer", EXIT_INPUT);
+  return 0;
+}
+
+static Type *update_value(Type *ty, int sub, int post) {
+  int step = step_size(ty);
+  push_rax();
+  load_indirect(!ty->is_unsigned, ty->size);
+  if (post) mov_rr(RDX, RAX);
+  alu_ri(sub ? 5 : 0, RAX, step);
+  convert(ty, ty);
+  pop_rcx();
+  store_indirect(ty->size);
+  if (post) mov_rr(RAX, RDX);
+  return ty;
+}
+
+static Type *read_value(Type *ty) {
+  if (eat("++")) return update_value(ty, 0, 1);
+  if (eat("--")) return update_value(ty, 1, 1);
+  if (ty->kind != T_ARR && ty->kind != T_STRUCT && ty->kind != T_UNION)
+    load_indirect(!ty->is_unsigned, ty->size);
+  return ty;
+}
+
 static Type *postfix(void) {
   Type *ty;
   if (t.kind == L_IDENT) {
@@ -938,9 +968,7 @@ static Type *postfix(void) {
       ty = call_expr(nm);
       if (tok_is(&t, "[") || tok_is(&t, "->") || tok_is(&t, ".")) {
         ty = chain(ty, 0);
-        if (ty->kind == T_ARR) return ty;
-        if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
-        load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
+        return read_value(ty);
       }
       return ty;
     }
@@ -950,16 +978,13 @@ static Type *postfix(void) {
     }
     var_addr(nm, &ty);
     ty = chain(ty, 1);
-    if (ty->kind == T_ARR) return ty;
-    if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
-    load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
-    return ty;
+    return read_value(ty);
   }
   if (t.kind == L_NUM) {
     i64 v = t.val;
     adv();
     mov_rax_imm((u64)v);
-    if (v > 2147483647LL || v < -2147483647LL - 1) return ty_i64;
+    if (v > 2147483647L || v < -2147483647L - 1) return ty_i64;
     return ty_i32;
   }
   if (t.kind == L_CHR) {
@@ -982,9 +1007,7 @@ static Type *postfix(void) {
     need(")");
     if (tok_is(&t, "[") || tok_is(&t, "->") || tok_is(&t, ".")) {
       ty = chain(ty, 0);
-      if (ty->kind == T_ARR) return ty;
-      if (ty->kind == T_STRUCT || ty->kind == T_UNION) return ty;
-      load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
+      return read_value(ty);
     }
     return ty;
   }
@@ -1028,26 +1051,8 @@ static Type *unary(void) {
     Type *ty = lvalue();
     return ty_ptr(ty);
   }
-  if (eat("++")) {
-    Type *ty = lvalue();
-    push_rax();
-    load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
-    alu_ri(0, RAX, 1);
-    convert(ty, ty);
-    pop_rcx();
-    store_indirect(ty->size);
-    return ty;
-  }
-  if (eat("--")) {
-    Type *ty = lvalue();
-    push_rax();
-    load_indirect(ty->is_unsigned ? 0 : 1, ty->size);
-    alu_ri(5, RAX, 1);
-    convert(ty, ty);
-    pop_rcx();
-    store_indirect(ty->size);
-    return ty;
-  }
+  if (eat("++")) return update_value(lvalue(), 0, 0);
+  if (eat("--")) return update_value(lvalue(), 1, 0);
   if (tok_is(&t, "(")) {
     LexState st;
     st.pos = t.pos;
@@ -1336,6 +1341,59 @@ static Type *conditional(void) {
   return c;
 }
 
+/* Compound updates preserve the address and original operand across RHS calls. */
+static Type *compound(Type *ty, int op) {
+  Type *rt;
+  int step = step_size(ty);
+  if (ty->kind == T_PTR && op != '+' && op != '-')
+    diag_exit(D_TYPE, "invalid pointer update", EXIT_INPUT);
+  adv();
+  push_rax();
+  load_indirect(!ty->is_unsigned, ty->size);
+  push_rax();
+  rt = assign();
+  if (!ty_is_int(rt)) diag_exit(D_TYPE, "integer operand expected", EXIT_INPUT);
+  pop_rcx();
+  if (step > 1) mul_imm(step);
+  if (op == '+') do_add_rcx_rax();
+  else if (op == '-') do_sub_rcx_rax();
+  else if (op == '*') imul_rr(RAX, RCX);
+  else if (op == '&') alu_rr(0x21, RAX, RCX);
+  else if (op == '|') alu_rr(0x09, RAX, RCX);
+  else if (op == '^') alu_rr(0x31, RAX, RCX);
+  else {
+    int uns = ty->is_unsigned && ty->size >= 4;
+    mov_rr(RDX, RCX);
+    mov_rr(RCX, RAX);
+    mov_rr(RAX, RDX);
+    if (op == '<' || op == '>') {
+      rex(1, 0, RAX);
+      e8(0xD3);
+      if (op == '<') modrm_rr(4, RAX);
+      else modrm_rr(uns ? 5 : 7, RAX);
+    } else {
+      int width = ty->size > rt->size ? ty->size : rt->size;
+      uns = (ty->size == width && ty->is_unsigned) || (rt->size == width && rt->is_unsigned);
+      if (width < 4) uns = 0;
+      if (uns) {
+        if (width == 4) {
+          e8(0x89); modrm_rr(RAX, RAX);
+          e8(0x89); modrm_rr(RCX, RCX);
+        }
+        e8(0x31); e8(0xD2);
+      } else {
+        rex(1, 0, 0); e8(0x99);
+      }
+      rex(1, 0, RCX); e8(0xF7); modrm_rr(uns ? 6 : 7, RCX);
+      if (op == '%') mov_rr(RAX, RDX);
+    }
+  }
+  convert(ty, ty);
+  pop_rcx();
+  store_indirect(ty->size);
+  return ty;
+}
+
 static Type *assign(void) {
   int probe = 0;
   if (t.kind == L_IDENT) {
@@ -1348,12 +1406,21 @@ static Type *assign(void) {
     probe = 1;
   }
   if (probe) {
+    u64 code = im->code.n;
+    u64 ro = im->rodata.n;
+    int fix = n_fix;
+    int lbl = n_lbl;
+    int odd = sp_odd;
     LexState st;
     Type *ty;
     st.pos = t.pos;
     st.line = t.line;
     st.col = t.col;
     ty = lvalue();
+    if (tok_is(&t, "+=") || tok_is(&t, "-=") || tok_is(&t, "*=") ||
+        tok_is(&t, "/=") || tok_is(&t, "%=") || tok_is(&t, "&=") ||
+        tok_is(&t, "|=") || tok_is(&t, "^=") || tok_is(&t, "<<=") || tok_is(&t, ">>="))
+      return compound(ty, t.text[0]);
     if (tok_is(&t, "=")) {
       Type *rt;
       adv();
@@ -1379,6 +1446,12 @@ static Type *assign(void) {
       store_indirect(ty->size);
       return ty;
     }
+    /* Discard speculative code too: a[i++] must not increment twice. */
+    im->code.n = code;
+    im->rodata.n = ro;
+    n_fix = fix;
+    n_lbl = lbl;
+    sp_odd = odd;
     lex_restore(&st);
     lex_next(&t);
   }
@@ -1437,7 +1510,135 @@ static void block_parse(void) {
   n_locs = save;
 }
 
+/* Function-local labels and nested switch ranges. Cases are emitted in
+ * source order; the dispatch chain at the end runs only on entry. */
+static char *jump_names[256];
+static int jump_ids[256];
+static int n_jump;
+static int n_case;
+static int n_switch;
+static int case_start[32];
+static int default_id[32];
+static Type *switch_type[32];
+static i64 case_value[1024];
+static int case_id[1024];
+
+static int label_for(char *name) {
+  int i;
+  for (i = 0; i < n_jump; i = i + 1) {
+    if (str_eq(jump_names[i], name)) return jump_ids[i];
+  }
+  if (n_jump == 256) diag_exit(D_LIMIT, "too many named labels", EXIT_LIMIT);
+  jump_names[n_jump] = name;
+  jump_ids[n_jump] = new_lbl();
+  n_jump = n_jump + 1;
+  return jump_ids[n_jump - 1];
+}
+
+static void switch_body(void) {
+  int dispatch = new_lbl();
+  int end = new_lbl();
+  int first = n_case;
+  int i;
+  int k = n_switch;
+  Type *ty;
+  if (n_loop >= 32 || k >= 32) diag_exit(D_LIMIT, "switch nesting", EXIT_LIMIT);
+  need("(");
+  ty = expr();
+  need(")");
+  if (!ty_is_int(ty)) diag_exit(D_TYPE, "integer switch expected", EXIT_INPUT);
+  switch_type[k] = ty;
+  default_id[k] = -1;
+  case_start[k] = first;
+  n_switch = k + 1;
+  break_lbl[n_loop] = end;
+  cont_lbl[n_loop] = -1;
+  n_loop = n_loop + 1;
+  jmp_lbl(dispatch);
+  stmt();
+  jmp_lbl(end);
+  def_lbl(dispatch);
+  mov_rr(RCX, RAX);
+  for (i = first; i < n_case; i = i + 1) {
+    mov_rax_imm((u64)case_value[i]);
+    alu_rr(0x39, RCX, RAX);
+    jcc_lbl(CC_E, case_id[i]);
+  }
+  if (default_id[k] >= 0) jmp_lbl(default_id[k]);
+  def_lbl(end);
+  n_loop = n_loop - 1;
+  n_switch = k;
+  n_case = first;
+}
+
+static void case_label(void) {
+  int k = n_switch - 1;
+  int id = new_lbl();
+  if (k < 0) diag_exit(D_SYNTAX, "case outside switch", EXIT_INPUT);
+  if (eat("default")) {
+    if (default_id[k] >= 0) diag_exit(D_SYNTAX, "duplicate default", EXIT_INPUT);
+    default_id[k] = id;
+  } else {
+    i64 v = 0;
+    int neg;
+    int i;
+    Type *ty = switch_type[k];
+    need("case");
+    neg = eat("-");
+    if (t.kind == L_NUM || t.kind == L_CHR) v = t.val;
+    else if (t.kind != L_IDENT || !enum_find(t.text, &v))
+      diag_exit(D_UNSUP, "expected literal or enum case", EXIT_INPUT);
+    adv();
+    if (neg) v = -v;
+    if (ty->size <= 4) {
+      if (ty->size == 4 && ty->is_unsigned) v = (u32)v;
+      else v = (i32)v;
+    }
+    for (i = case_start[k]; i < n_case; i = i + 1) {
+      if (case_value[i] == v) diag_exit(D_SYNTAX, "duplicate case", EXIT_INPUT);
+    }
+    if (n_case >= 1024) diag_exit(D_LIMIT, "too many cases", EXIT_LIMIT);
+    case_value[n_case] = v;
+    case_id[n_case] = id;
+    n_case = n_case + 1;
+  }
+  need(":");
+  def_lbl(id);
+  stmt();
+}
+
 static void stmt(void) {
+  if (eat("switch")) { switch_body(); return; }
+  if (tok_is(&t, "case") || tok_is(&t, "default")) { case_label(); return; }
+  if (eat("goto")) {
+    if (t.kind != L_IDENT) diag_exit(D_SYNTAX, "label expected", EXIT_INPUT);
+    jmp_lbl(label_for(t.text));
+    adv();
+    need(";");
+    return;
+  }
+  if (eat("do")) {
+    int body = new_lbl();
+    int cond = new_lbl();
+    int end = new_lbl();
+    if (n_loop >= 32) diag_exit(D_LIMIT, "loop nesting", EXIT_LIMIT);
+    break_lbl[n_loop] = end;
+    cont_lbl[n_loop] = cond;
+    n_loop = n_loop + 1;
+    def_lbl(body);
+    stmt();
+    def_lbl(cond);
+    need("while");
+    need("(");
+    expr();
+    need(")");
+    need(";");
+    cmp_zero();
+    jcc_lbl(CC_NE, body);
+    def_lbl(end);
+    n_loop = n_loop - 1;
+    return;
+  }
   if (eat("{")) {
     block_parse();
     return;
@@ -1497,6 +1698,7 @@ static void stmt(void) {
   }
   if (tok_is(&t, "for")) {
     int lcond;
+    int saved_locs = n_locs;
     int lstep;
     int lbody;
     int lend;
@@ -1538,6 +1740,7 @@ static void stmt(void) {
     n_loop = n_loop - 1;
     jmp_lbl(lstep);
     def_lbl(lend);
+    n_locs = saved_locs;
     return;
   }
   if (tok_is(&t, "break")) {
@@ -1550,9 +1753,30 @@ static void stmt(void) {
   if (tok_is(&t, "continue")) {
     adv();
     need(";");
-    if (n_loop == 0) diag_exit(D_SYNTAX, "continue outside loop", EXIT_INPUT);
-    jmp_lbl(cont_lbl[n_loop - 1]);
+    {
+      int i = n_loop - 1;
+      while (i >= 0 && cont_lbl[i] < 0) i = i - 1;
+      if (i < 0) diag_exit(D_SYNTAX, "continue outside loop", EXIT_INPUT);
+      jmp_lbl(cont_lbl[i]);
+    }
     return;
+  }
+  if (t.kind == L_IDENT) {
+    LexState saved;
+    char *name = t.text;
+    saved.pos = t.pos;
+    saved.line = t.line;
+    saved.col = t.col;
+    adv();
+    if (eat(":")) {
+      int id = label_for(name);
+      if (lbl_def[id]) diag_exit(D_SYNTAX, "duplicate label", EXIT_INPUT);
+      def_lbl(id);
+      stmt();
+      return;
+    }
+    lex_restore(&saved);
+    lex_next(&t);
   }
   if (is_type_start()) {
     local_decl();
@@ -1580,6 +1804,9 @@ static void func_def(Sym *s, Type *fty) {
   frame_cur = 0;
   sp_odd = 0;
   n_loop = 0;
+  n_switch = 0;
+  n_case = 0;
+  n_jump = 0;
   for (i = 0; i < n_params; i = i + 1) {
     int off;
     int r;
@@ -1601,6 +1828,9 @@ static void func_def(Sym *s, Type *fty) {
     }
     if (t.kind == L_EOF) diag_exit(D_SYNTAX, "unterminated function", EXIT_INPUT);
     stmt();
+  }
+  for (i = 0; i < n_jump; i = i + 1) {
+    if (!lbl_def[jump_ids[i]]) diag_exit(D_SYNTAX, "undefined label", EXIT_INPUT);
   }
   epilogue();
   {
