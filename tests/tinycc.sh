@@ -28,8 +28,8 @@ tcc -run "$src/tests/vla_test.c" > "$t/vla.log"
 # The upstream test enables additional coverage with this feature selector.
 echo '#define GCC_MAJOR 12' > "$t/fixture/config.h"
 tcc -I"$t/fixture" -I"$src" -o "$t/tcctest" "$src/tests/tcctest.c" -lm
-"$t/tcctest" > "$t/tcctest.log"
-tcc -I"$t/fixture" -I"$src" -lm -run "$src/tests/tcctest.c" > "$t/run.log"
+PATH=/puppy-test "$t/tcctest" > "$t/tcctest.log"
+PATH=/puppy-test tcc -I"$t/fixture" -I"$src" -lm -run "$src/tests/tcctest.c" > "$t/run.log"
 cmp "$t/tcctest.log" "$t/run.log"
 tcc -I"$src" -c "$src/tests/abitest.c" -o "$t/abi.o"
 tcc -nostdinc -I"$src/include" -I"$d/headers" -c "$src/libtcc.c" -o "$t/libtcc.o"
