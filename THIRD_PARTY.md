@@ -23,3 +23,21 @@ upstream files, including COPYING, to the output directory and supplies
 a Puppy configuration. Preserve upstream notices and observe the terms
 for each component when distributing any generated compiler or runtime.
 Puppy's Apache-2.0 license covers the Puppy additions only.
+
+## External GNU and musl build targets
+
+The following archives are separate build inputs. [The offline build](docs/GCC.md)
+checks each digest before extraction. No source archive or generated tool
+is added to the Puppy repository. Preserve the upstream terms, copyright
+notices and source material for each component when packaging outputs.
+
+| Archive | SHA-256 | Notices in the extracted tree |
+| --- | --- | --- |
+| [binutils-2.40.tar.xz](https://ftp.gnu.org/gnu/binutils/binutils-2.40.tar.xz) | `0f8a4c272d7f17f369ded10a4aca28b8e304828e95526da482b0ccc4dfc9d8e1` | COPYING, COPYING3 and component license files |
+| [gcc-core-4.0.4.tar.bz2](https://ftp.gnu.org/gnu/gcc/gcc-4.0.4/gcc-core-4.0.4.tar.bz2) | `e9bf58c761a4f988311aef6b41f12fd5c7e51d09477468fb73826aecc1be32e7` | COPYING, COPYING.LIB and component notices |
+| [musl-1.2.5.tar.gz](https://deb.debian.org/debian/pool/main/m/musl/musl_1.2.5.orig.tar.gz) | `a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4` | COPYRIGHT |
+
+The two GCC compatibility edits are applied by scripts/gcc.sh to a
+private extraction. They mark a forward declaration extern and change
+the Linux signal context type spelling to ucontext_t. The scripts keep
+the unmodified archives alongside the working copies.

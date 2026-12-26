@@ -4,14 +4,20 @@
 
 ## Status
 
-**Linux x86-64** supports a reproducible native path from a supplied G0
-to a self-compiling C subset compiler and a small preprocessor.
-G0 → Unified NAS → Rung → Pilot → Core A → B → C → preprocessed D.
-Core B, C and D match byte for byte. A separate [hosted stage](docs/TINYCC.md)
-builds **TinyCC 0.9.27** from upstream source without an installed C compiler.
-TinyCC rebuilds itself three times and the driver checks that the binaries,
-objects and runtime archives match. The first link needs GNU as, ld and
-glibc development files. GCC remains a future target.
+**Linux x86-64 reaches GCC 4.0.4 (C) and static musl 1.2.5.**
+The default path starts with an independently materialized 250-byte G0.
+
+1. G0 → Unified NAS → Rung → Pilot → Puppy Core and preprocessor.
+2. Puppy translates TinyCC 0.9.27 and writes its first executable directly.
+3. TinyCC builds GNU binutils 2.40 and GCC 4.0.4. GCC rebuilds itself twice.
+4. GCC builds static musl and a fresh Puppy Core. That Core reproduces
+   the native compiler and bridge tools byte for byte.
+
+[Full offline build and checks](docs/GCC.md) · [G0 and NAS profiles](docs/PROFILES.md)
+
+This is a hosted bootstrap. The first TinyCC uses the system loader and
+glibc. The GNU builds still use shell utilities, make and development
+files from the host. See the [known mixed ABI failure](docs/GCC.md#results-and-limitations).
 
 [Reproduce and inspect the stages](docs/NATIVE.md) · [C90 / C99-lite goals](docs/DIALECT_C90_C99LITE.md) · [Roadmap](docs/ROADMAP_TO_GCC.md)
 
@@ -32,7 +38,7 @@ sh scripts/native-core.sh build/g0 build/native
 sha256sum build/native/core-b build/native/core-c build/native/core-d
 ```
 
-To build TinyCC from the same G0 on Debian amd64 with binutils and glibc
+To build TinyCC from the same G0 on Debian amd64 with glibc
 development files, run the following from the Puppy root.
 
 ```sh
@@ -44,6 +50,16 @@ build/tinycc/tcc -run build/tinycc/tests/hello.c
 
 See [TinyCC build and audit](docs/TINYCC.md) for the source hashes,
 host requirements, optional comparison against GCC and known limitations.
+After [preparing the three source archives](docs/GCC.md#from-a-trusted-checkout)
+in build/sources, run the complete chain in a fresh directory.
+
+```sh
+bash scripts/to-gcc.sh build/g0 ../tinycc-0.9.27 build/sources build/out
+build/out/toolchain/gcc -dumpversion
+build/out/musl/static-cc -O2 tests/libc.c -o build/static-demo
+build/static-demo
+```
+
 Use a fresh output directory for each run. The older scripts/bootstrap.sh
 still exercises the separate Genesis linking smoke tests. The developer
 command `sh scripts/puppy-chain.sh all` additionally checks a host build.
