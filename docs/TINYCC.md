@@ -26,7 +26,8 @@ network is needed. The script copies 36 files into the output directory,
 checks [their SHA-256 values](../bridge/tinycc/sources.sha256) before use
 and generates config.h beside them. It does not modify the source checkout.
 Keep the tree together. The tcc driver passes the runtime and include
-directory to the compiler with -B. The upstream inputs and products
+directory to the compiler with -B. The -ar and -print-search-dirs
+commands run directly, so the latter lists upstream default paths. The upstream inputs and products
 retain their original licenses. See [provenance](../THIRD_PARTY.md).
 
 **Tested host:** Debian 13, Linux x86-64, GNU binutils, glibc development
@@ -52,7 +53,8 @@ Use a trusted checkout and a working directory that allows local execution.
    the same procedure. The script requires byte equality of the compiler,
    compiler object and runtime archive across all three rebuilds.
 5. [Acceptance tests](../tests/tinycc.sh) check working programs in -run
-   and executable modes, invalid input, stdio, the upstream VLA and ABI
+   and executable modes, separate compilation and archive linking, invalid
+   input, emitter errors, stdio, the upstream VLA and ABI
    tests and matching tcctest output in both modes. The driver is installed
    only after these checks succeed.
 
@@ -89,7 +91,9 @@ expressions, calls and variadic prologues used here. It assumes this
 source's record layouts, argument classes, byte VLA and control flow.
 It does not check all C constraints. It is not a general SysV ABI or
 ISO C implementation. Do not feed untrusted inputs to the bridge.
-The input limit is just under 2 MiB, with up to 399,998 tokens and separate
+The translator returns 0 on success, 1 for I/O errors, 2 for invalid or
+unsupported syntax and 3 for exceeded budgets. Assembly is buffered
+until parsing completes. The input limit is just under 2 MiB, with up to 399,998 tokens and separate
 16 MiB arenas for the permanent pool, temporary nodes and generated text.
 The pinned source and tests exercise one target and one configuration.
 GCC bootstrap and eliminating the host assembler, linker and libc remain open.
