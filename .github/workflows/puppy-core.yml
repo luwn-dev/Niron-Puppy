@@ -1,60 +1,88 @@
 name: Puppy Core
-
 on:
   push:
+    branches: [main]
   pull_request:
-
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
 permissions:
-  contents: write
-
+  contents: read
 concurrency:
-  group: puppy-core-${{ github.ref }}
+  group: puppy-core-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   core-dev:
-    name: automated chain (dev build + tests + single TU + Genesis smoke + selfhost)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      # v6 is SHA-256-repository aware; v4 cannot fetch 64-hex commits.
       - uses: actions/checkout@v6
-
-      - name: Run Puppy chain automation
+        with:
+          persist-credentials: false
+      - name: Native and development builds
+        shell: bash
+        run: sh scripts/puppy-chain.sh all 2>&1 | tee build-chain.log
+      - name: Core summary
+        if: always()
         shell: bash
         run: |
-          set -o pipefail
-          sh scripts/puppy-chain.sh all 2>&1 | tee ci-last.log
-          rc=${PIPESTATUS[0]}
-          tail -c 20000 ci-last.log > ci-last.tail || true
-          mv ci-last.tail ci-last.log
-          exit $rc
-
-      - name: Report artefacts
+          {
+            echo "## Puppy Core • ${{ job.status }}"
+            echo '~~~'
+            tail -15 build-chain.log || true
+            for f in build/chain/g0 build/chain/nas build/core-b build/core-c; do
+              if [ -f "$f" ]; then wc -c "$f"; sha256sum "$f"; fi
+            done
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+  hosted:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: core-dev
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install host tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl python3 libc6-dev make gawk mawk procps hostname m4 ed debianutils perl xz-utils bzip2 gzip tar file patch diffutils findutils grep sed coreutils
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare sources and seed
+        run: |
+          mkdir -p build/sources
+          python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('bootstrap/g0.hex').read_text()))"
+          chmod +x build/g0
+          cd build/sources
+          git clone --branch release_0_9_27 --depth 1 https://github.com/TinyCC/tinycc.git tinycc
+          curl --retry 3 -fLO https://ftp.gnu.org/gnu/binutils/binutils-2.40.tar.xz
+          curl --retry 3 -fLO https://ftp.gnu.org/gnu/gcc/gcc-4.0.4/gcc-core-4.0.4.tar.bz2
+          curl --retry 3 -fL https://deb.debian.org/debian/pool/main/m/musl/musl_1.2.5.orig.tar.gz -o musl-1.2.5.tar.gz
+      - name: Verify pins and build TinyCC, binutils, GCC, musl and static Core
+        run: bash scripts/to-gcc.sh build/g0 build/sources/tinycc build/sources build/out 2>&1 | tee hosted.log
+      - name: Show round trip and compiler hashes
         if: always()
         run: |
-          ls -l build/puppy-core build/puppy-core-single build/puppy-core-single.c 2>/dev/null || true
-          sha256sum build/puppy-core build/puppy-core-single build/chain/g0 build/chain/nas build/core-b build/core-c 2>/dev/null || true
-
-      - name: Publish CI log to repo
-        if: always() && github.event_name == 'push'
-        continue-on-error: true
-        run: |
-          if [ ! -f ci-last.log ]; then echo "no log"; exit 0; fi
-          git config user.name "ci-bot"
-          git config user.email "ci-bot@users.noreply.github.com"
-          git add -f ci-last.log
-          if [ -f ci-diff.log ]; then git add -f ci-diff.log || true; fi
-          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
-          git commit -m "ci: last chain log [skip ci]"
-          git push
-
-      - name: Publish v1.0.0 release (once)
-        if: always() && github.event_name == 'push' && success()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then echo "release v1.0.0 already exists"; exit 0; fi
-          if [ ! -f docs/SELFHOST.md ]; then echo "no docs/SELFHOST.md"; exit 0; fi
-          gh release create v1.0.0 --target "$GITHUB_SHA" --title "Niron-Puppy v1.0.0 — Puppy Core self-host fixpoint" --notes-file docs/SELFHOST.md
+          {
+            echo "## Hosted bootstrap • ${{ job.status }}"
+            echo '~~~'
+            tail -18 hosted.log || true
+            for f in build/out/{tinycc,toolchain,musl}/SHA256SUMS; do
+              if [ -f "$f" ]; then echo "$f"; cat "$f"; fi
+            done
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: puppy-hosted-checks
+          retention-days: 7
+          path: |
+            hosted.log
+            build/out/*/SHA256SUMS
+            build/out/toolchain/*.log
+            build/out/musl/*.log

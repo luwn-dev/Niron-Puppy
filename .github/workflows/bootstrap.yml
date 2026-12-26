@@ -1,5 +1,9 @@
 name: Puppy native bootstrap smoke
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -10,13 +14,14 @@ jobs:
       # v6 is SHA-256-repository aware; v4 cannot fetch 64-hex commits.
       - uses: actions/checkout@v6
       - name: Materialize seed and exercise native chain
+        shell: bash
         run: |
           mkdir -p build
           python3 -c "from pathlib import Path; Path('build/g0').write_bytes(bytes.fromhex(Path('bootstrap/g0.hex').read_text()))"
           chmod +x build/g0
           sh scripts/bootstrap.sh build/g0 build/stages
           python3 tests/profiles.py build/g0
-          python3 tests/g0.py
+          python3 tests/g0.py | tee g0-results.txt
           (cd build/stages && sha256sum -c SHA256SUMS)
       - name: Genesis regression tests
         working-directory: vendor/genesis
@@ -37,3 +42,13 @@ jobs:
           python3 tests/test_core_verify.py
           python3 tests/test_core_verify_split.py
           python3 tests/test_core_verify_packed.py
+      - name: Show seed checks
+        if: always()
+        run: |
+          {
+            echo "## G0 and reference tools • ${{ job.status }}"
+            echo '~~~'
+            cat g0-results.txt || true
+            sha256sum build/g0 || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"

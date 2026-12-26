@@ -1,13 +1,13 @@
 # Niron-Puppy
 
-**From bytes to GCC.** Independent native compiler bootstrap research in the Niron ecosystem. Puppy is not a Niron/SDO compiler and does not require the Niron language.
+Puppy bootstraps a C compiler toolchain on Linux x86-64 from a [220-byte program](bootstrap/g0.S) and source inputs. It does not require the Niron language.
 
 ## Status
 
 **Linux x86-64 reaches GCC 4.0.4 (C) and static musl 1.2.5.**
 The default path starts with an independently materialized 220-byte G0.
 
-1. G0 → Unified NAS → Rung → Pilot → Puppy Core and preprocessor.
+1. G0 decodes Unified NAS. NAS assembles Rung, Rung builds Pilot and Pilot compiles Core from C. Core builds the separate preprocessor.
 2. Puppy translates TinyCC 0.9.27 and writes its first executable directly.
 3. TinyCC builds GNU binutils 2.40 and GCC 4.0.4. GCC rebuilds itself twice.
 4. GCC builds static musl and a fresh Puppy Core. That Core reproduces
@@ -20,6 +20,21 @@ glibc. The GNU builds still use shell utilities, make and development
 files from the host. See the [known mixed ABI failure](docs/GCC.md#results-and-limitations).
 
 [Reproduce and inspect the stages](docs/NATIVE.md) · [C90 / C99-lite goals](docs/DIALECT_C90_C99LITE.md) · [Roadmap](docs/ROADMAP_TO_GCC.md)
+
+## Continuous checks
+
+[GitHub Actions](https://github.com/luwn-dev/Niron-Puppy/actions) runs
+seed, reference and Core tests on pull requests and pushes to main.
+Puppy Core also builds the hosted toolchain on main, weekly and on
+manual dispatch. Open the run summary for the final steps and hashes.
+Hosted logs and manifests are retained as artifacts for seven days.
+The workflows have read-only repository permissions. Releases are manual.
+
+Rebuilding the same bytes is evidence of repeatability. It cannot rule
+out a shared error or a self-propagating compiler modification.
+See [next milestones and comparison criteria](docs/ROADMAP_TO_GCC.md).
+
+## Repository layout
 
 - `vendor/genesis/`: canonical pinned G0, NAS0–3, Unified NAS, F1-C/F2, U0/U1, producer/linker, Windows builder, NiCE, tests and docs.
 - `vendor/sdo/`: optional native core, Crystal and frontend references with independent tests; retains its own Genesis dependency for those tests.
