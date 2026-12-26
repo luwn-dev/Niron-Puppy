@@ -11,6 +11,32 @@ expect42() {
     "$@" || status=$?
     [ "$status" = 42 ] || { echo "$* returned $status" >&2; exit 1; }
 }
+# The translator buffers output until it has accepted the entire unit.
+check_emit_status() {
+    rc=0
+    "$d/emit" 2>"$t/emit.log" || rc=$?
+    [ "$rc" = "$1" ] || { echo "emit returned $rc, expected $1" >&2; exit 1; }
+}
+echo 'int x; __attribute__((packed)) int y;' > "$t/unsupported.c"
+check_emit_status 2 < "$t/unsupported.c" > "$t/reject.s"
+[ ! -s "$t/reject.s" ]
+dd if=/dev/zero of="$t/large" bs=1048576 count=2 2>/dev/null
+check_emit_status 3 < "$t/large" > "$t/reject.s"
+[ ! -s "$t/reject.s" ]
+if [ -c /dev/full ]; then
+    echo 'int x;' > "$t/valid.c"
+    check_emit_status 1 < "$t/valid.c" > /dev/full
+fi
+"$d/driver" -v > "$t/version" 2>&1
+grep -q 'tcc version 0\.9\.27' "$t/version"
+# Exercise separate compilation, static archive lookup and external calls.
+echo 'int add(int a, int b) { return a + b; }' > "$t/add.c"
+echo 'extern int add(int, int); int main(void) { return add(15, 27); }' > "$t/main.c"
+tcc -c "$t/add.c" -o "$t/add.o"
+"$d/driver" -ar rcs "$t/libadd.a" "$t/add.o"
+tcc -c "$t/main.c" -o "$t/main.o"
+"$d/driver" "$t/main.o" "$t/libadd.a" -o "$t/split"
+expect42 "$t/split"
 for name in arith flow updates byteargs; do
     expect42 tcc -run "tests/core/$name.c"
     tcc "tests/core/$name.c" -o "$t/$name"
@@ -37,4 +63,4 @@ tcc -o "$t/abi" "$t/abi.o" "$t/libtcc.o" -ldl -lm
 "$t/abi" -B"$d/d" > "$t/abi.log" 2>&1
 [ "$(grep -c 'success' "$t/abi.log")" = 22 ]
 [ "$(grep -c 'success' "$t/vla.log")" = 3 ]
-echo 'TinyCC: native samples, malformed input, libc, tcctest, 22 ABI and 3 VLA cases passed'
+echo 'TinyCC: emitter errors, archive, native samples, malformed input, libc, tcctest, 22 ABI and 3 VLA cases passed'
