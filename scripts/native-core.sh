@@ -74,3 +74,4 @@ cmp "$d/pp" "$d/pp-again"
 "$d/core-c" -o "$d/core-d" "$d/processed.c"
 cmp "$d/core-c" "$d/core-d"
 echo 'Preprocessor reproduced; Core D identical after processing original sources'
+/bin/sh tests/native.sh "$d"
