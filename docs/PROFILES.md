@@ -1,5 +1,6 @@
 # G0 and NAS profiles in Puppy
 
+[Checked byte map and stream contract](G0-MAP.md)
 The Linux x86-64 path is **220-byte strict G0 → 3536-byte Unified NAS
 → Rung**. The first two files total 3756 bytes. Only G0 is supplied as
 an executable. The [Puppy seed](../bootstrap/g0.hex) has decoded SHA-256

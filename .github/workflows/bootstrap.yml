@@ -21,6 +21,7 @@ jobs:
           chmod +x build/g0
           sh scripts/bootstrap.sh build/g0 build/stages
           python3 tests/profiles.py build/g0
+          python3 tests/g0-layout.py
           python3 tests/g0.py | tee g0-results.txt
           (cd build/stages && sha256sum -c SHA256SUMS)
       - name: Genesis regression tests
