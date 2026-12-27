@@ -28,17 +28,18 @@ entry:
     mv a1,sp                 # one-byte buffer
     li a2,1
     li s2,-4                 # -EINTR
+    li t0,5                  # whitespace offsets <5, letter offsets <=5
+    li t1,63                 # read syscall number
 newline:
     li s1,0                  # comment flag, pending survives LF
 read:
-    li a7,63
+    mv a7,t1
 io:
     addi a0,a7,-63           # fd 0 read, fd 1 write
     ecall
     beq a0,s2,io
     bne a0,a2,short
-    andi a3,a7,1             # only write (64) is even
-    beqz a3,read
+    bne a7,t1,read           # write completed
     lbu a3,0(sp)
     li a5,10
     beq a3,a5,newline
@@ -49,20 +50,17 @@ io:
     addi a4,a4,3             # original byte minus 32
     beqz a4,read
     addi a4,a4,23            # original byte minus 9
-    sltiu a4,a4,5
-    bnez a4,read
+    bltu a4,t0,read
     addi a4,a3,-48
     bltu a4,a5,digit
-    ori a3,a3,32
-    addi a4,a3,-97
-    li a5,6
-    bgeu a4,a5,invalid
+    andi a4,a4,-33           # clear bit 5 of byte-48, fold 49..54 onto 17..22
+    addi a4,a4,-17
+    bltu t0,a4,invalid
     addi a4,a4,10
 digit:
     slli s0,s0,4
     or s0,s0,a4              # 1 -> 0x1H -> 0x1HL
-    sltiu a3,s0,256
-    bnez a3,read
+    bltu s0,t1,read          # pending 16..31 < 63, complete 256..511
     sb s0,0(sp)              # low byte is the complete pair
     li s0,1
     addi a7,a7,1             # read (63) to write (64)

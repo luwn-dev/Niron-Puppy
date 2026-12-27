@@ -14,9 +14,9 @@ entry:
     sub sp,sp,#16
     mov x1,sp
     mov x2,#1
+    mov w20,wzr                 // initially outside a comment
+reset:
     mov w19,#1                  // leading 1 marks the pair boundary
-newline:
-    mov w20,wzr                 // LF ends comments, even between digits
 read:
     mov w8,#63
 io:
@@ -36,10 +36,10 @@ finish:
     mov w8,#93
     svc #0
 success:
-    tbz w8,#0,read              // of 63 and 64, only write is even
+    tbz w8,#0,reset              // of 63 and 64, only write is even
     ldrb w9,[sp]
     cmp w9,#10
-    b.eq newline
+    csel w20,wzr,w20,eq         // LF clears comment, then skips as whitespace
     cmp w9,#35
     csel w20,w2,w20,eq
     cbnz w20,read
@@ -59,7 +59,6 @@ digit:
     orr w19,w10,w19,lsl #4      // 1 -> 0x1H -> 0x1HL
     tbz w19,#8,read
     strb w19,[sp]               // drop marker, emit HL
-    mov w19,#1
     mov w8,#64
     b io
 end:

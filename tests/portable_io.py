@@ -10,6 +10,9 @@ MASK = (1 << 64) - 1
 
 def model(name, initial, data, fault):
     raw = bytes.fromhex((ROOT/'bootstrap'/('g0-'+name+'.hex')).read_text())
+    size = {'arm64': 292, 'rv64': 304, 'rv64c': 254}[name]
+    if len(raw) != size or struct.unpack_from('<QQ', raw, 96) != (size, size):
+        raise SystemExit(f'{name} image or load segment size changed')
     if name == 'arm64':
         cpu = u.Uc(u.UC_ARCH_ARM64, u.UC_MODE_ARM)
         stack, number = arm.UC_ARM64_REG_SP, arm.UC_ARM64_REG_X8
