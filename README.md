@@ -4,6 +4,8 @@ Puppy bootstraps a C compiler toolchain on Linux x86-64 from a [220-byte program
 
 ## Status
 
+[Build without installed tools through Core D](docs/LITE.md)
+
 **Linux x86-64 reaches GCC 4.0.4 (C) and static musl 1.2.5.**
 The default path starts with an independently materialized 220-byte G0.
 

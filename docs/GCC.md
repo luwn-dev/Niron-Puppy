@@ -1,5 +1,7 @@
 # G0 to GCC 4.0.4 on Linux x86-64
 
+[Empty-root build through Core and the first TinyCC image](LITE.md)
+
 Puppy reaches a **hosted C compiler** on Debian 13 amd64. The 220-byte
 Puppy G0 starts a chain through Unified NAS, Rung, Pilot, Core and the
 Puppy TinyCC bridge. The resulting TinyCC builds GNU binutils 2.40 and

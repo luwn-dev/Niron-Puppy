@@ -53,3 +53,26 @@ jobs:
             sha256sum build/g0 || true
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+  empty-root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Audit Lite source and prepare the pinned TinyCC inputs
+        run: |
+          mkdir -p build
+          as --64 bootstrap/lite.S -o build/lite.o
+          objcopy -O binary -j .text build/lite.o build/lite
+          python3 -c "from pathlib import Path as P; P('build/lite.expected').write_bytes(bytes.fromhex(' '.join(l.split('#')[0] for l in P('bootstrap/lite.hex').read_text().splitlines())))"
+          cmp build/lite.expected build/lite
+          git clone --branch release_0_9_27 --depth 1 https://github.com/TinyCC/tinycc.git build/tinycc
+          docker pull python:3.13-slim
+      - name: Reproduce native tools twice without a host filesystem in either root
+        run: |
+          set -o pipefail
+          docker run --rm --network=none --cap-drop=ALL --cap-add=SYS_CHROOT \
+            --security-opt=no-new-privileges -v "$PWD:/src:ro" -w /src \
+            python:3.13-slim python3 tests/lite.py --tinycc build/tinycc | tee build/lite.log
+          cat build/lite.log >> "$GITHUB_STEP_SUMMARY"
