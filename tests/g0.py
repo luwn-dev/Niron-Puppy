@@ -59,11 +59,15 @@ def cases(full):
 
 def audit(base, prefix, work, full, toolprefix):
     src = base.with_suffix('.S')
-    encoded = base.with_suffix('.hex').read_bytes()
     exe = work / 'image'
     obj = work / 'audit.o'
     sp.run([toolprefix+'as', '-o', obj, src], check=True)
     sp.run([toolprefix+'objcopy', '-O', 'binary', '-j', '.text', obj, exe], check=True)
+    exercise(base, prefix, exe, full)
+
+
+def exercise(base, prefix, exe, full):
+    encoded = base.with_suffix('.hex').read_bytes()
     exe.chmod(0o700)
     raw = exe.read_bytes()
     if raw != bytes.fromhex(encoded.decode()):
@@ -86,13 +90,18 @@ def audit(base, prefix, work, full, toolprefix):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
-    cli.add_argument('--arm', help='path to qemu-aarch64')
+    target = cli.add_mutually_exclusive_group()
+    target.add_argument('--native-arm', action='store_true')
+    target.add_argument('--arm', help='path to qemu-aarch64')
     cli.add_argument('--cross', default='aarch64-linux-gnu-')
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        if args.arm:
+        if args.arm or args.native_arm:
+            audit(ROOT/'bootstrap/g0-arm64', [] if args.native_arm else [args.arm],
+                  Path(tmp), args.native_arm, '' if args.native_arm else args.cross)
             for d in ('seed', 'seed/experimental'):
-                audit(GEN/d/'aarch64-linux', [args.arm], Path(tmp), False, args.cross)
+                audit(GEN/d/'aarch64-linux', [] if args.native_arm else [args.arm],
+                      Path(tmp), args.native_arm, '' if args.native_arm else args.cross)
         else:
             for d in ('seed', 'seed/experimental', 'fast', 'simd'):
                 audit(GEN/d/'x86_64-linux', [], Path(tmp), True, '')

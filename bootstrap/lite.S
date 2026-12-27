@@ -17,7 +17,7 @@ image:
 # Use a private, fresh work directory. All outputs live under work/.
 entry:
     cld
-    # No arguments for Core. Optional single argument "tcc" also emits TinyCC A.
+    # No arguments for Core. "tcc" emits TinyCC A. "ncc" builds NironCC and runs a probe.
     mov r8,[rsp]
     cmp r8,1
     je start
@@ -27,7 +27,13 @@ entry:
     lea rdi,[rip+flag]
     mov ecx,4
     repe cmpsb
+    je start
+    mov rsi,[rsp+16]
+    lea rdi,[rip+nccflag]
+    mov ecx,4
+    repe cmpsb
     jne invalid
+    mov r8d,3
 start:
     sub rsp, 131104
     mov eax,83
@@ -43,6 +49,8 @@ next:
     jz done
     cmp rax,2
     jne regular
+    cmp r8,3
+    je use_ncc
     cmp r8,1
     je done
     jmp advance
@@ -66,6 +74,12 @@ wait:
     test eax,eax
     js io
     mov eax,[rsp]
+    cmp QWORD PTR [r12+24],-1
+    jne normal_status
+    cmp eax,42*256               # wait4 exit 42, no signal
+    jne invalid
+    jmp done
+normal_status:
     test eax,eax
     jnz failed
     mov rdi,[r12+8]
@@ -95,6 +109,9 @@ permit:
     js io
 advance:
     add r12,32
+    jmp next
+use_ncc:
+    lea r12,[rip+nccsteps]
     jmp next
 child:
     mov rdi,[r12+16]
@@ -321,4 +338,16 @@ steps:
 .quad base+cmd12-image,base+assembly-image,base+expanded-image,0
 .quad base+cmd13-image,base+first-image,base+assembly-image,1
 .quad 0,0,0,0
+nccflag: .asciz "ncc"
+nccsrc: .asciz "nironcc.c"
+ncc: .asciz "work/nironcc"
+probe: .asciz "example.c"
+program: .asciz "work/example"
+compilecc: .quad base+d-image,base+opt-image,base+ncc-image,base+nccsrc-image,0
+compileprobe: .quad base+ncc-image,0
+runprobe: .quad base+program-image,0
+nccsteps:
+.quad base+compilecc-image,0,0,0
+.quad base+compileprobe-image,base+program-image,base+probe-image,1
+.quad base+runprobe-image,0,0,-1
 end:

@@ -9,7 +9,9 @@ import tempfile
 
 repo = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument('--tinycc', type=Path)
+profile = parser.add_mutually_exclusive_group()
+profile.add_argument('--tinycc', type=Path)
+profile.add_argument('--nironcc', type=Path, help='source of the freestanding NironCC compiler')
 parser.add_argument('--reference', type=Path, help='existing hosted tinycc output directory')
 args = parser.parse_args()
 
@@ -36,6 +38,9 @@ def prepare(root):
                  'bridge/tinycc/emit.c', 'bridge/tinycc/image.c', 'puppy/runtime/mini.c',
                  *['puppy/core/' + f for f in 'puppy.h arena.c buf.c diag.c lex.c type.c compile.c elf.c main.c'.split()]]:
         stage(root, name, (repo / name).read_bytes())
+    if args.nironcc:
+        stage(root, 'nironcc.c', args.nironcc.read_bytes())
+        stage(root, 'example.c', b'int main(void) { return (2+5)*6; }\n')
     if args.tinycc:
         for line in (repo / 'bridge/tinycc/sources.sha256').read_text().splitlines():
             expected, name = line.split()
@@ -95,7 +100,8 @@ def check(root):
         require(run(root, ['/g0'], src, out).returncode == 0, 'G0 failed')
     (root / 'lite').chmod(0o700)
     require(run(root, ['/lite', 'bad']).returncode == 2, 'argument check')
-    p = run(root, ['/lite'] + (['tcc'] if args.tinycc else []))
+    mode = ['tcc'] if args.tinycc else (['ncc'] if args.nironcc else [])
+    p = run(root, ['/lite'] + mode)
     require(p.returncode == 0, f'Lite failed {p.returncode} {p.stderr!r}')
     work = root / 'work'
     require(digest(work/'b') == digest(work/'c') == digest(work/'d'), 'Core mismatch')
@@ -104,6 +110,8 @@ def check(root):
     names = 'nas rung pilot a b c d pp emit image'.split()
     if args.tinycc:
         names.append('tcc-a')
+    if args.nironcc:
+        names.extend(['nironcc', 'example'])
     result = {}
     for name in names:
         path = work / name
@@ -113,7 +121,7 @@ def check(root):
         interp = any(struct.unpack_from('<I', raw, offset+i*size)[0] == 3 for i in range(count))
         require(interp == (name == 'tcc-a'), f'PT_INTERP mismatch {name}')
         result[name] = digest(path)
-        if args.reference:
+        if args.reference and name not in ('nironcc', 'example'):
             ref = args.reference
             if name not in ('emit', 'image', 'tcc-a'):
                 ref = ref / 'native'
@@ -147,5 +155,7 @@ if __name__ == '__main__':
         require(first == second, 'different outputs in fresh roots')
         for name, value in first.items():
             print(value, name)
+        if args.nironcc:
+            print('NironCC built and ran a static example returning 42 in both roots.')
         print('Two empty-root builds agree. TinyCC A still requires host runtime.' if args.tinycc
               else 'Two empty-root builds agree through Core and bridge tools.')

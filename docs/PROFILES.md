@@ -1,5 +1,7 @@
 # G0 and NAS profiles in Puppy
 
+[Platform-specific G0 sizes, contracts and checks](SEEDS.md)
+
 [Checked byte map and stream contract](G0-MAP.md)
 The Linux x86-64 path is **220-byte strict G0 → 3536-byte Unified NAS
 → Rung**. The first two files total 3756 bytes. Only G0 is supplied as

@@ -14,6 +14,7 @@ TinyCC 0.9.27 source tree. No downloads happen inside either test.
 ```sh
 unshare -Urn python3 tests/lite.py
 unshare -Urn python3 tests/lite.py --tinycc build/sources/tinycc
+unshare -Urn python3 tests/lite.py --nironcc ../Niron-CC/src/nironcc.c
 ```
 
 Add `--reference build/out/tinycc` to compare each result with the
@@ -34,7 +35,7 @@ review just like the NAS image. A smaller seed does not reduce that review.
 2. Inside each fresh root the only initially executable file is G0.
    The first launch decodes bootstrap/lite.hex to Lite. Only upon success
    does the external launcher enable execution of Lite and start it.
-   The 2535-byte Lite machine image is therefore an additional trusted
+   The 2826-byte Lite machine image is therefore an additional trusted
    HEX input. No independent compiler builds it inside this chain.
 3. Lite uses a fixed process table and direct Linux system calls with an
    empty environment. It decodes Unified NAS through G0, assembles and
@@ -69,3 +70,13 @@ starting inventory, not evidence that all functions are used.
 - Require the clean-root run to build binutils, GCC stages A/B/C and
   static samples. Verify equal applicable outputs and report every
   external assumption, including source preparation and launch.
+
+## Independent NironCC path
+
+With the optional ncc recipe, Lite uses Core D to build NironCC from a
+single supplied source, compiles a constant expression and runs its ELF.
+Lite checks the child's wait status for exactly exit 42. The compiler and
+program are reproduced in both roots. This path does not run TinyCC.
+The HEX image grew from 2535 to 2826 bytes. No change to the G0 seed.
+The next requirement is coverage of real C functions and ABI, followed by
+source-built tools for the GNU chain. GCC still uses the hosted control.

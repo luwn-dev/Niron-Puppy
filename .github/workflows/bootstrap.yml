@@ -76,3 +76,31 @@ jobs:
             --security-opt=no-new-privileges -v "$PWD:/src:ro" -w /src \
             python:3.13-slim python3 tests/lite.py --tinycc build/tinycc | tee build/lite.log
           cat build/lite.log >> "$GITHUB_STEP_SUMMARY"
+  arm64-seed:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = aarch64 && python3 tests/g0.py --native-arm
+  qemu-seeds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y qemu-user binutils-aarch64-linux-gnu binutils-riscv64-linux-gnu
+      - run: python3 tests/g0.py --arm qemu-aarch64
+      - run: python3 tests/rv64.py
+      - run: python3 tests/win64.py
+      - run: python3 -m pip install unicorn==2.1.4 && python3 tests/portable_io.py
+  windows-seed:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python tests/win64.py
